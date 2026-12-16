@@ -11,7 +11,7 @@ Usage: python serve_local.py  (serves site/_build/html on port 8000)
 import http.server
 
 DIRECTORY = "site/_build/html"
-PORT = 8000
+PORT = 8880
 
 
 class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
