@@ -5,6 +5,9 @@
 # - teaser: featured-card teaser text
 #           (default: opening paragraph of the post, truncated)
 
+how-efficiently-can-we-represent-information:
+  tag: Information theory
+  teaser: "How much can we compress data without losing information? Starting with a biased coin, we build a lossless compressor from scratch and discover the fundamental limits of compression. Along the way, we uncover a surprising connection between data compression and language models."
 how-do-we-quantify-information:
   tag: Information theory
 monte-carlo-vs-td-partial-observability:
