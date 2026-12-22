@@ -5,7 +5,7 @@ python -m http.server sends no Cache-Control, so browsers heuristically
 cache its responses — stale pages (and stale redirects) survive rebuilds.
 This serves the same directory but marks every response no-store.
 
-Usage: python serve_local.py  (serves site/_build/html on port 8000)
+Usage: python serve_local.py  (serves site/_build/html)
 """
 
 import http.server
@@ -24,4 +24,6 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    http.server.ThreadingHTTPServer(("", PORT), NoCacheHandler).serve_forever()
+    with http.server.ThreadingHTTPServer(("", PORT), NoCacheHandler) as server:
+        print(f"Serving the site at http://localhost:{server.server_port}/")
+        server.serve_forever()

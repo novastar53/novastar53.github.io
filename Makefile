@@ -35,7 +35,7 @@ build:
 	. $(VENV) && python annotate_posts.py site/_build/html  # dates, reading time, prev/next nav
 
 deploy-local:
-	. $(VENV) && python serve_local.py
+	@. $(VENV) && python -u serve_local.py
 
 deploy: build
 	. $(VENV) && cd site && ghp-import -n -p -f _build/html
@@ -43,5 +43,5 @@ deploy: build
 clean: 
 	. $(VENV) && jupyter-book clean -a site/
 
-.PHONY: all venv init build deploy clean
+.PHONY: all venv init build deploy-local deploy clean
 
