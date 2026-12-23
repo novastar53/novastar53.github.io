@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <link rel="alternate" type="application/rss+xml" title="RSS feed" href="https://blog.vikrampawar.com/feed.xml" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta property="og:title" content="How Well Do Language Models Compress Text?" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://blog.vikrampawar.com/how-well-do-language-models-compress-text.html" />
+<meta property="og:site_name" content="Starburst" />
+<meta property="og:description" content="An open book unfolds into a ribbon of text and binary digits that forms an origami rabbit Introduction: In the previous post, we established a fundamental relationship between information theory an..." />
+<meta property="og:image" content="https://blog.vikrampawar.com/_images/language-model-compression-banner.png" />
+<meta property="og:image:alt" content="An open book unfolds into a ribbon of text and binary digits that forms an origami rabbit" />
+<meta name="description" content="An open book unfolds into a ribbon of text and binary digits that forms an origami rabbit Introduction: In the previous post, we established a fundamental relationship between information theory an..." />
+
+    <title>How Well Do Language Models Compress Text? &#8212; Vikram&#39;s Data Science Blog</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/alabaster.css?v=3eba45b5" />
+    <link rel="stylesheet" type="text/css" href="_static/togglebutton.css?v=9c3e77be" />
+    <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+    <link rel="stylesheet" type="text/css" href="_static/sphinx-thebe.css?v=4fa983c6" />
+    <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=6a604523" />
+    <link rel="stylesheet" type="text/css" href="_static/css/fonts.css?v=85143093" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=acf9506f" />
+    <script src="_static/documentation_options.js?v=9eb32ce0"></script>
+    <script src="_static/doctools.js?v=9a2dae69"></script>
+    <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="_static/copybutton.js?v=f281be69"></script>
+    <script src="_static/scripts/sphinx-book-theme.js"></script>
+    <script>let toggleHintShow = 'Click to show';</script>
+    <script>let toggleHintHide = 'Click to hide';</script>
+    <script>let toggleOpenOnPrint = 'true';</script>
+    <script src="_static/togglebutton.js?v=b8b12719"></script>
+    <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
+    <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="_static/design-tabs.js?v=fcb327ea"></script>
+    <script>const THEBE_JS_URL = "https://unpkg.com/thebe@0.8.2/lib/index.js"; const thebe_selector = ".thebe,.cell"; const thebe_selector_input = "pre"; const thebe_selector_output = ".output, .cell_output"</script>
+    <script async="async" src="_static/sphinx-thebe.js?v=c100c467"></script>
+    <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
+    <script>const THEBE_JS_URL = "https://unpkg.com/thebe@0.8.2/lib/index.js"; const thebe_selector = ".thebe,.cell"; const thebe_selector_input = "pre"; const thebe_selector_output = ".output, .cell_output"</script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="_static/js/custom.js?v=24cac92d"></script>
+    <script src="_static/js/analytics.js?v=6625d482"></script>
+    <link rel="canonical" href="https://blog.vikrampawar.com/how-well-do-language-models-compress-text.html" />
+    <link rel="icon" href="_static/starburst.png"/>
+    <link rel="author" title="About these documents" href="about.html" />
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+   
+  <link rel="stylesheet" href="_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section class="tex2jax_ignore mathjax_ignore" id="how-well-do-language-models-compress-text">
+<h1>How Well Do Language Models Compress Text?<a class="headerlink" href="#how-well-do-language-models-compress-text" title="Link to this heading">¶</a></h1>
+<p><img alt="An open book unfolds into a ribbon of text and binary digits that forms an origami rabbit" src="_images/language-model-compression-banner.png" /></p>
+<section id="introduction">
+<h2>Introduction<a class="headerlink" href="#introduction" title="Link to this heading">¶</a></h2>
+<p>In the <a class="reference external" href="https://blog.vikrampawar.com/how-efficiently-can-we-represent-information.html">previous post</a>, we established a fundamental relationship between information theory and lossless compression. We saw that for a sequence of independent tosses of our biased coin, Shannon entropy determined how few bits we could use per toss on average. We then constructed a lossless encoding scheme whose coding rate could approach this limit arbitrarily closely. However, in designing our encoding scheme, we’d assumed that we knew the probability of heads. When we replaced this probability with an estimate, we discovered that the accuracy of our estimate directly influenced how efficiently we could represent the outcomes of our coin tosses. We could therefore improve our ability to compress data simply by improving our ability to predict it.</p>
+<p>This observation led us to an interesting question. If a language model learns to predict text by capturing some of the statistical structure of the text on which it’s trained, could we understand the process of training a language model itself as a form of compression? If so, what information is preserved and what information is lost? Let’s begin investigating these questions by considering a simpler problem.</p>
+<p>Suppose we wished to compress a novel. How many bits would we require to represent the text if we wanted to recover every word and punctuation mark exactly? How many bits could we save by improving the language model while leaving our coding algorithm unchanged? Suppose we did manage to save a considerable number of bits. Could we also find out <em>where</em> we saved them? Did we simply get better at predicting how individual words and sentences end? Or did something we read several paragraphs earlier help us anticipate what was about to happen? Let’s construct a lossless text compressor and see how far we can get by looking back just two characters at a time.</p>
+</section>
+<section id="predicting-the-next-character">
+<h2>Predicting the Next Character<a class="headerlink" href="#predicting-the-next-character" title="Link to this heading">¶</a></h2>
+<p>Towards the end of the <a class="reference external" href="https://blog.vikrampawar.com/how-efficiently-can-we-represent-information.html#language-models-as-compression-models">previous post</a>, we considered a hypothetical language model whose cross-entropy on a piece of text was four bits per token. We saw that if we could reduce its cross-entropy to three bits per token, we could ideally reduce the size of the compressed text by 25%. How difficult would it be to save a bit per token? Recall that doubling the probability assigned to an outcome reduces its ideal codeword length by exactly one bit. Could we improve our predictions sufficiently to save a bit per token on average?</p>
+<p>In 1951, Claude Shannon asked people to predict successive letters of English text [1]. Let’s try a similar experiment with a rather simple language model, treating each character as a token. Suppose we’ve just encountered the letters <em>th</em> in a piece of English text. What probability would we assign to the next character being an <em>e</em>? Would we have arrived at the same estimate had we only known that the preceding character was an <em>h</em>? One way to answer these questions would be to pick up a few books and count how frequently an <em>e</em> occurs, how frequently it follows an <em>h</em> and how frequently it follows a <em>th</em>.</p>
+<p>Let’s use six books from the <a class="reference external" href="https://www.nltk.org/book/ch02.html#gutenberg-corpus">Project Gutenberg collection distributed with NLTK</a>. We’ll use three of them to estimate our probabilities and the remaining three to find out how well our estimates work.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Training set</p></th>
+<th class="head"><p>Test set</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><em>Emma</em></p></td>
+<td><p><em>Persuasion</em></p></td>
+</tr>
+<tr class="row-odd"><td><p><em>Sense and Sensibility</em></p></td>
+<td><p><em>The Man Who Was Thursday</em></p></td>
+</tr>
+<tr class="row-even"><td><p><em>The Innocence of Father Brown</em></p></td>
+<td><p><em>Alice’s Adventures in Wonderland</em></p></td>
+</tr>
+</tbody>
+</table>
+<p>We’ll read the files as sequences of bytes so that we can eventually reconstruct them exactly, including all the spaces, punctuation and line breaks. Each character in these particular files occupies a single byte. This needn’t be the case in general.</p>
+<div class="cell tag_skip-execution tag_hide-input docutils container">
+<details class="admonition hide above-input">
+<summary aria-label="Toggle hidden content">
+<p class="collapsed admonition-title">Show code cell source</p>
+<p class="expanded admonition-title">Hide code cell source</p>
+</summary>
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">hashlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">sha256</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">io</span><span class="w"> </span><span class="kn">import</span> <span class="n">BytesIO</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">urllib.request</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlopen</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">zipfile</span><span class="w"> </span><span class="kn">import</span> <span class="n">ZipFile</span>
+
+<span class="c1"># Use the same edition of each book whenever we repeat the experiment.</span>
+<span class="n">archive_url</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"https://raw.githubusercontent.com/nltk/nltk_data/"</span>
+    <span class="s2">"5f09e470fe339e1a119dd174ca284129a3c7a5bb/packages/corpora/gutenberg.zip"</span>
+<span class="p">)</span>
+<span class="n">archive_path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"gutenberg.zip"</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">archive_path</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+    <span class="n">archive</span> <span class="o">=</span> <span class="n">archive_path</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
+<span class="k">else</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">urlopen</span><span class="p">(</span><span class="n">archive_url</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span> <span class="k">as</span> <span class="n">response</span><span class="p">:</span>
+        <span class="n">archive</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">read</span><span class="p">()</span>
+
+<span class="n">expected_hash</span> <span class="o">=</span> <span class="s2">"2d3c3ab548c653944310f37f536443ec85d0a0ad855fcae217a0c9efdce2d611"</span>
+<span class="k">if</span> <span class="n">sha256</span><span class="p">(</span><span class="n">archive</span><span class="p">)</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span> <span class="o">!=</span> <span class="n">expected_hash</span><span class="p">:</span>
+    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Unexpected version of the Gutenberg archive"</span><span class="p">)</span>
+
+<span class="n">training_files</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"austen-emma"</span><span class="p">,</span> <span class="s2">"austen-sense"</span><span class="p">,</span> <span class="s2">"chesterton-brown"</span><span class="p">]</span>
+<span class="n">test_files</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"austen-persuasion"</span><span class="p">,</span> <span class="s2">"chesterton-thursday"</span><span class="p">,</span> <span class="s2">"carroll-alice"</span><span class="p">]</span>
+
+<span class="k">with</span> <span class="n">ZipFile</span><span class="p">(</span><span class="n">BytesIO</span><span class="p">(</span><span class="n">archive</span><span class="p">))</span> <span class="k">as</span> <span class="n">corpus</span><span class="p">:</span>
+    <span class="n">training_books</span> <span class="o">=</span> <span class="p">[</span><span class="n">corpus</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="sa">f</span><span class="s2">"gutenberg/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.txt"</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">training_files</span><span class="p">]</span>
+    <span class="n">test_books</span> <span class="o">=</span> <span class="p">[</span><span class="n">corpus</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="sa">f</span><span class="s2">"gutenberg/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.txt"</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">test_files</span><span class="p">]</span>
+
+<span class="k">assert</span> <span class="nb">all</span><span class="p">(</span><span class="n">book</span><span class="o">.</span><span class="n">isascii</span><span class="p">()</span> <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">training_books</span> <span class="o">+</span> <span class="n">test_books</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Training set: </span><span class="si">{</span><span class="nb">sum</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">len</span><span class="p">,</span><span class="w"> </span><span class="n">training_books</span><span class="p">))</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> bytes"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Test set:     </span><span class="si">{</span><span class="nb">sum</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">len</span><span class="p">,</span><span class="w"> </span><span class="n">test_books</span><span class="p">))</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> bytes"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</details>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Training set: 1,966,722 bytes
+Test set:     931,212 bytes
+</pre></div>
+</div>
+</div>
+</div>
+<section id="how-much-does-the-preceding-text-tell-us">
+<h3>How Much Does the Preceding Text Tell Us?<a class="headerlink" href="#how-much-does-the-preceding-text-tell-us" title="Link to this heading">¶</a></h3>
+<p>Let’s refer to the sequence of characters we use to predict the next character as the <em>context</em>. We’ll keep a separate frequency table for each context. For instance, whenever we encounter the sequence <em>the</em>, we’ll increment our count of <em>e</em> in three tables. The first counts every occurrence of <em>e</em>, the second counts occurrences of <em>e</em> following <em>h</em> and the third counts occurrences of <em>e</em> following <em>th</em>.</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span><span class="p">,</span> <span class="n">defaultdict</span>
+
+<span class="n">counts</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="n">Counter</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">training_books</span><span class="p">:</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">byte</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">book</span><span class="p">):</span>
+        <span class="n">counts</span><span class="p">[</span><span class="sa">b</span><span class="s2">""</span><span class="p">][</span><span class="n">byte</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">if</span> <span class="n">i</span> <span class="o">&gt;=</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">counts</span><span class="p">[</span><span class="n">book</span><span class="p">[</span><span class="n">i</span><span class="o">-</span><span class="mi">1</span><span class="p">:</span><span class="n">i</span><span class="p">]][</span><span class="n">byte</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">if</span> <span class="n">i</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="n">counts</span><span class="p">[</span><span class="n">book</span><span class="p">[</span><span class="n">i</span><span class="o">-</span><span class="mi">2</span><span class="p">:</span><span class="n">i</span><span class="p">]][</span><span class="n">byte</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>The empty sequence <code class="docutils literal notranslate"><span class="pre">b&quot;&quot;</span></code> represents the case in which we ignore all the preceding characters. Notice that we start afresh with each book. We wouldn’t want to use the last character of one book to predict the first character of another. We can now estimate the probability of encountering an <em>e</em> in each of our three contexts by dividing its count by the total number of observations in the corresponding table.</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">contexts</span> <span class="o">=</span> <span class="p">[</span><span class="sa">b</span><span class="s2">""</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"h"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"th"</span><span class="p">]</span>
+
+<span class="k">for</span> <span class="n">context</span> <span class="ow">in</span> <span class="n">contexts</span><span class="p">:</span>
+    <span class="n">e_count</span> <span class="o">=</span> <span class="n">counts</span><span class="p">[</span><span class="n">context</span><span class="p">][</span><span class="nb">ord</span><span class="p">(</span><span class="s2">"e"</span><span class="p">)]</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">counts</span><span class="p">[</span><span class="n">context</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">context</span><span class="si">!s:</span><span class="s2">6</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">e_count</span><span class="si">:</span><span class="s2">7,</span><span class="si">}</span><span class="s2"> / </span><span class="si">{</span><span class="n">total</span><span class="si">:</span><span class="s2">9,</span><span class="si">}</span><span class="s2"> = </span><span class="si">{</span><span class="n">e_count</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">total</span><span class="si">:</span><span class="s2">6.2%</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>b''    187,222 / 1,966,722 =  9.52%
+b'h'    39,793 /    91,820 = 43.34%
+b'th'   20,810 /    36,069 = 57.69%
+</pre></div>
+</div>
+</div>
+</div>
+<p>Although fewer than one in ten characters in our training set was an <em>e</em>, more than half the occurrences of <em>th</em> were followed by an <em>e</em>! Let’s see how the relative frequencies of a few other characters change as we increase the amount of context available to us.</p>
+<div class="cell tag_skip-execution tag_hide-input docutils container">
+<details class="admonition hide above-input">
+<summary aria-label="Toggle hidden content">
+<p class="collapsed admonition-title">Show code cell source</p>
+<p class="expanded admonition-title">Hide code cell source</p>
+</summary>
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">matplotlib.ticker</span><span class="w"> </span><span class="kn">import</span> <span class="n">PercentFormatter</span>
+
+<span class="n">style_path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"../mplstyle/blog.mplstyle"</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">style_path</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+    <span class="n">plt</span><span class="o">.</span><span class="n">style</span><span class="o">.</span><span class="n">use</span><span class="p">(</span><span class="n">style_path</span><span class="p">)</span>
+
+<span class="n">colours</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"#32678C"</span><span class="p">,</span> <span class="s2">"#B66A39"</span><span class="p">,</span> <span class="s2">"#50836B"</span><span class="p">]</span>
+<span class="n">characters</span> <span class="o">=</span> <span class="s2">" eaiot"</span>
+<span class="n">labels</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"No context"</span><span class="p">,</span> <span class="s2">"After h"</span><span class="p">,</span> <span class="s2">"After th"</span><span class="p">]</span>
+<span class="n">figure</span><span class="p">,</span> <span class="n">axis</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mf">3.7</span><span class="p">))</span>
+<span class="n">width</span> <span class="o">=</span> <span class="mf">0.24</span>
+
+<span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">context</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">contexts</span><span class="p">):</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">counts</span><span class="p">[</span><span class="n">context</span><span class="p">]</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+    <span class="n">frequencies</span> <span class="o">=</span> <span class="p">[</span><span class="n">table</span><span class="p">[</span><span class="nb">ord</span><span class="p">(</span><span class="n">char</span><span class="p">)]</span> <span class="o">/</span> <span class="n">total</span> <span class="k">for</span> <span class="n">char</span> <span class="ow">in</span> <span class="n">characters</span><span class="p">]</span>
+    <span class="n">positions</span> <span class="o">=</span> <span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="p">(</span><span class="n">index</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">width</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">characters</span><span class="p">))]</span>
+    <span class="n">axis</span><span class="o">.</span><span class="n">bar</span><span class="p">(</span><span class="n">positions</span><span class="p">,</span> <span class="n">frequencies</span><span class="p">,</span> <span class="n">width</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">colours</span><span class="p">[</span><span class="n">index</span><span class="p">],</span> <span class="n">label</span><span class="o">=</span><span class="n">labels</span><span class="p">[</span><span class="n">index</span><span class="p">])</span>
+
+<span class="n">axis</span><span class="o">.</span><span class="n">set_xticks</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">characters</span><span class="p">)),</span> <span class="p">[</span><span class="s2">"Space"</span><span class="p">,</span> <span class="o">*</span><span class="n">characters</span><span class="p">[</span><span class="mi">1</span><span class="p">:]])</span>
+<span class="n">axis</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">xlabel</span><span class="o">=</span><span class="s2">"Next character"</span><span class="p">,</span> <span class="n">ylabel</span><span class="o">=</span><span class="s2">"Relative frequency"</span><span class="p">,</span> <span class="n">ylim</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.63</span><span class="p">))</span>
+<span class="n">axis</span><span class="o">.</span><span class="n">yaxis</span><span class="o">.</span><span class="n">set_major_formatter</span><span class="p">(</span><span class="n">PercentFormatter</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+<span class="n">axis</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">loc</span><span class="o">=</span><span class="s2">"upper right"</span><span class="p">,</span> <span class="n">frameon</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</details>
+<div class="cell_output docutils container">
+<img alt="_images/25e1a4748a430e784047e5550b69c46c1a8bbbf640365dbcece516626beba553.png" src="_images/25e1a4748a430e784047e5550b69c46c1a8bbbf640365dbcece516626beba553.png" />
+</div>
+</div>
+<p>Notice that if we were asked to guess the next character given either <em>h</em> or <em>th</em>, we’d make precisely the same guess in both cases. We’d pick <em>e</em>. However, if the next character did turn out to be an <em>e</em>, we’d require fewer bits to represent it in the second case. How many bits would we save on average over the course of an entire book? Let’s use our frequency tables to estimate the probability of any given byte in each of our three contexts.</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">math</span><span class="w"> </span><span class="kn">import</span> <span class="n">log2</span>
+
+<span class="n">totals</span> <span class="o">=</span> <span class="p">{</span><span class="n">context</span><span class="p">:</span> <span class="nb">sum</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">values</span><span class="p">())</span> <span class="k">for</span> <span class="n">context</span><span class="p">,</span> <span class="n">table</span> <span class="ow">in</span> <span class="n">counts</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">probability</span><span class="p">(</span><span class="n">byte</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span>
+    <span class="k">while</span> <span class="n">context</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">:</span>
+        <span class="n">context</span> <span class="o">=</span> <span class="n">context</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+
+    <span class="k">return</span> <span class="p">(</span><span class="n">counts</span><span class="p">[</span><span class="n">context</span><span class="p">][</span><span class="n">byte</span><span class="p">]</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">totals</span><span class="p">[</span><span class="n">context</span><span class="p">]</span> <span class="o">+</span> <span class="mi">256</span> <span class="o">*</span> <span class="mf">0.5</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>We’ve used <em>add-half smoothing</em> [2], adding <span class="math notranslate nohighlight">\(1/2\)</span> to each count so that every byte has a non-zero probability in every context.</p>
+</section>
+<section id="measuring-the-cross-entropy">
+<h3>Measuring the Cross-Entropy<a class="headerlink" href="#measuring-the-cross-entropy" title="Link to this heading">¶</a></h3>
+<p>Let’s use our models to predict every successive byte in our three test books. A model that estimates the probability of a byte using its frequency alone is known as a <em>unigram model</em>. If we use the preceding byte as well, we obtain a <em>bigram model</em>. Using the preceding two bytes gives us a <em>trigram model</em>. Recall from the previous post that we can calculate the empirical cross-entropy of a language model <span class="math notranslate nohighlight">\(Q\)</span> on a sequence of <span class="math notranslate nohighlight">\(N\)</span> tokens by averaging the ideal codeword lengths of the tokens that actually occur. Since we’re using one byte per token, our ideal coding rate in bits per byte is</p>
+<div class="math notranslate nohighlight">
+\[R_Q^*=-\frac{1}{N}\sum_{i=1}^N\log_2 Q(b_i\mid h_i),\]</div>
+<p>where <span class="math notranslate nohighlight">\(b_i\)</span> is the <span class="math notranslate nohighlight">\(i\)</span>-th byte and <span class="math notranslate nohighlight">\(h_i\)</span> is the context available to the model at that position. We’ll keep our frequency tables fixed throughout this experiment.</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">ideal_bits</span><span class="p">(</span><span class="n">book</span><span class="p">,</span> <span class="n">context_length</span><span class="p">):</span>
+    <span class="n">bits</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">byte</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">book</span><span class="p">):</span>
+        <span class="n">start</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">i</span> <span class="o">-</span> <span class="n">context_length</span><span class="p">)</span>
+        <span class="n">context</span> <span class="o">=</span> <span class="n">book</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">i</span><span class="p">]</span>
+        <span class="n">bits</span> <span class="o">-=</span> <span class="n">log2</span><span class="p">(</span><span class="n">probability</span><span class="p">(</span><span class="n">byte</span><span class="p">,</span> <span class="n">context</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">bits</span>
+
+<span class="n">test_bytes</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">book</span><span class="p">)</span> <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">test_books</span><span class="p">)</span>
+<span class="n">rates</span> <span class="o">=</span> <span class="p">{}</span>
+
+<span class="k">for</span> <span class="n">context_length</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">([</span><span class="s2">"Unigram"</span><span class="p">,</span> <span class="s2">"Bigram"</span><span class="p">,</span> <span class="s2">"Trigram"</span><span class="p">]):</span>
+    <span class="n">total_bits</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">ideal_bits</span><span class="p">(</span><span class="n">book</span><span class="p">,</span> <span class="n">context_length</span><span class="p">)</span> <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">test_books</span><span class="p">)</span>
+    <span class="n">rates</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">total_bits</span> <span class="o">/</span> <span class="n">test_bytes</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>For comparison, let’s also include a model that assigns a probability of <span class="math notranslate nohighlight">\(1/256\)</span> to every possible byte. Its ideal coding rate is <span class="math notranslate nohighlight">\(-\log_2(1/256)=8\)</span> bits per byte, precisely what we began with.</p>
+<div class="cell tag_skip-execution tag_hide-input docutils container">
+<details class="admonition hide above-input">
+<summary aria-label="Toggle hidden content">
+<p class="collapsed admonition-title">Show code cell source</p>
+<p class="expanded admonition-title">Hide code cell source</p>
+</summary>
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">figure</span><span class="p">,</span> <span class="n">axis</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+<span class="n">model_names</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Uniform"</span><span class="p">,</span> <span class="o">*</span><span class="n">rates</span><span class="p">]</span>
+<span class="n">bars</span> <span class="o">=</span> <span class="n">axis</span><span class="o">.</span><span class="n">barh</span><span class="p">(</span>
+    <span class="n">model_names</span><span class="p">,</span> <span class="p">[</span><span class="mi">8</span><span class="p">,</span> <span class="o">*</span><span class="n">rates</span><span class="o">.</span><span class="n">values</span><span class="p">()],</span>
+    <span class="n">color</span><span class="o">=</span><span class="p">[</span><span class="s2">"#94A3B8"</span><span class="p">,</span> <span class="o">*</span><span class="n">colours</span><span class="p">],</span> <span class="n">height</span><span class="o">=</span><span class="mf">0.55</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">axis</span><span class="o">.</span><span class="n">bar_label</span><span class="p">(</span><span class="n">bars</span><span class="p">,</span> <span class="n">fmt</span><span class="o">=</span><span class="s2">"</span><span class="si">%.3f</span><span class="s2">"</span><span class="p">,</span> <span class="n">padding</span><span class="o">=</span><span class="mi">6</span><span class="p">)</span>
+<span class="n">axis</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">xlabel</span><span class="o">=</span><span class="s2">"Ideal coding rate (bits per byte)"</span><span class="p">,</span> <span class="n">xlim</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">9.2</span><span class="p">))</span>
+<span class="n">axis</span><span class="o">.</span><span class="n">invert_yaxis</span><span class="p">()</span>
+<span class="n">axis</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="s2">"y"</span><span class="p">,</span> <span class="n">visible</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="n">axis</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="s2">"x"</span><span class="p">,</span> <span class="n">visible</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</details>
+<div class="cell_output docutils container">
+<img alt="_images/674c2f8e130e78ebed8863bcbff70ce387fcd55d010c642b7e8904e56113bebe.png" src="_images/674c2f8e130e78ebed8863bcbff70ce387fcd55d010c642b7e8904e56113bebe.png" />
+</div>
+</div>
+<p>At the beginning of this section, we wondered how difficult it would be to save a bit per token. By taking just the preceding two bytes into account, we’ve reduced our ideal coding rate from 4.486 to 3.014 bits per byte. We’ve saved approximately 1.47 bits per byte on average, a reduction of nearly 33% over the unigram model.</p>
+<p>There’s one thing we haven’t done yet. We’ve calculated how many bits we’d ideally require to represent our three books, but we haven’t actually compressed any of them. How do we go about writing the <em>e</em> in <em>the</em> using less than a bit?</p>
+</section>
+</section>
+<section id="a-single-number-for-an-entire-book">
+<h2>A Single Number for an Entire Book<a class="headerlink" href="#a-single-number-for-an-entire-book" title="Link to this heading">¶</a></h2>
+<p>Suppose I told you that I’d chosen a number between zero and one to represent the entire text of <em>Alice’s Adventures in Wonderland</em>. If we agreed on the length of the book and the probability model to use, how could you recover every letter of the book from this number? And how many binary digits would I have to give you?</p>
+<p>Recall that we encountered a similar difficulty with our biased coin in the <a class="reference external" href="https://blog.vikrampawar.com/how-efficiently-can-we-represent-information.html#building-a-lossless-compressor">previous post</a>. We couldn’t assign a codeword of length less than one bit to a single toss. However, by assigning a single codeword to an entire sequence of tosses, we could use considerably less than a bit per toss on average. In fact, we’ve already constructed a lossless compressor that does precisely this. Our typical-set compressor used the first bit to indicate whether the sequence was typical. For a typical sequence, we then recorded its index within the typical set. For an atypical sequence, we recorded the original sequence of bits. Could we use the same procedure to compress a book?</p>
+<p>Let’s recall how we calculated the index of a sequence without having to enumerate the entire typical set. In our example of ten tosses, only sequences containing exactly eight heads were typical. There were <span class="math notranslate nohighlight">\(\binom{10}{8}=45\)</span> such sequences. Suppose the first toss resulted in a head. How many sequences could we skip over when calculating our index? Since we represented a tail by <span class="math notranslate nohighlight">\(0\)</span> and a head by <span class="math notranslate nohighlight">\(1\)</span>, all the sequences beginning with a tail would precede ours.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>First toss</p></th>
+<th class="head text-right"><p>Heads required in the remaining nine tosses</p></th>
+<th class="head text-right"><p>Number of typical sequences</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Tails</p></td>
+<td class="text-right"><p>8</p></td>
+<td class="text-right"><p><span class="math notranslate nohighlight">\(\binom{9}{8}=9\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Heads</p></td>
+<td class="text-right"><p>7</p></td>
+<td class="text-right"><p><span class="math notranslate nohighlight">\(\binom{9}{7}=36\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p>We could therefore skip over the first nine indices and restrict our attention to the remaining 36. With each successive toss, we narrowed down the range of possible indices until we were left with just one.</p>
+<p>Now suppose the first two letters of our book are <em>th</em>. How many typical books of the same length begin with <em>the</em>? Our counting procedure relied on the fact that rearranging the outcomes of our independent coin tosses left the probability of the sequence unchanged. Even interchanging the first two letters of <em>the</em> to obtain <em>hte</em> can change the probability our trigram model assigns to the sequence considerably.</p>
+<p>However, we do know something about the next letter. Our model assigns a probability of approximately <span class="math notranslate nohighlight">\(0.575\)</span> to an <em>e</em> following <em>th</em>. What if we were to set aside <span class="math notranslate nohighlight">\(57.5\%\)</span> of the remaining interval for the letter <em>e</em>? Could we use the probabilities supplied by our model to subdivide an interval, just as we used the counts of typical sequences to subdivide a range of indices?</p>
+<section id="arithmetic-coding">
+<h3>Arithmetic Coding<a class="headerlink" href="#arithmetic-coding" title="Link to this heading">¶</a></h3>
+<p>Let’s begin with a much smaller problem. Suppose our alphabet consists of just three letters, <em>e</em>, <em>s</em> and <em>t</em>, which occur independently with probabilities <span class="math notranslate nohighlight">\(0.6\)</span>, <span class="math notranslate nohighlight">\(0.3\)</span> and <span class="math notranslate nohighlight">\(0.1\)</span> respectively. We’d like to encode the word <em>see</em>. Let’s take the interval <span class="math notranslate nohighlight">\([0,1)\)</span> and divide it into three smaller intervals, each of length equal to the probability of the corresponding letter.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Letter</p></th>
+<th class="head text-right"><p>Probability</p></th>
+<th class="head"><p>Interval</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><em>e</em></p></td>
+<td class="text-right"><p><span class="math notranslate nohighlight">\(0.6\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\([0,0.6)\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p><em>s</em></p></td>
+<td class="text-right"><p><span class="math notranslate nohighlight">\(0.3\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\([0.6,0.9)\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p><em>t</em></p></td>
+<td class="text-right"><p><span class="math notranslate nohighlight">\(0.1\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\([0.9,1)\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p>Suppose I told you that I’d chosen the number <span class="math notranslate nohighlight">\(0.625\)</span> to represent a word consisting of three letters. You could immediately tell me that the first letter was an <em>s</em>. Could you also work out the second letter? Having established that the first letter is an <em>s</em>, we can restrict our attention to the interval <span class="math notranslate nohighlight">\([0.6,0.9)\)</span>. Let’s divide this interval in exactly the same proportions as before. Since the interval has length <span class="math notranslate nohighlight">\(0.3\)</span>, the first <span class="math notranslate nohighlight">\(0.3\times0.6=0.18\)</span> of it corresponds to the letter <em>e</em>. Our number lies in <span class="math notranslate nohighlight">\([0.6,0.78)\)</span>, so the second letter must be an <em>e</em>. Repeating this procedure once more, we find that the interval corresponding to <em>see</em> is</p>
+<div class="math notranslate nohighlight">
+\[[0.6,\;0.6+0.18\times0.6)=[0.6,\;0.708).\]</div>
+<p>Since <span class="math notranslate nohighlight">\(0.625\)</span> lies in this interval, we’ve recovered all three letters of our word. Notice that we had to agree in advance on how many letters to decode. Otherwise, what would prevent us from continuing to subdivide the interval?</p>
+</section>
+<section id="how-many-bits-do-we-need-to-represent-a-number">
+<h3>How Many Bits Do We Need to Represent a Number?<a class="headerlink" href="#how-many-bits-do-we-need-to-represent-a-number" title="Link to this heading">¶</a></h3>
+<p>Interestingly, we could have chosen <em>any</em> number in the interval <span class="math notranslate nohighlight">\([0.6,0.708)\)</span> and recovered exactly the same word. Can we exploit this freedom to choose a number that’s particularly easy to represent in binary? Recall that each successive digit after the binary point tells us which half of the remaining interval to choose. Let’s see what happens as we read the four digits <span class="math notranslate nohighlight">\(1010\)</span>.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Digits read</p></th>
+<th class="head"><p>Interval</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><span class="math notranslate nohighlight">\(1\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\([0.5,1)\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p><span class="math notranslate nohighlight">\(10\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\([0.5,0.75)\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p><span class="math notranslate nohighlight">\(101\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\([0.625,0.75)\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p><span class="math notranslate nohighlight">\(1010\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\([0.625,0.6875)\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p>Notice that <span class="math notranslate nohighlight">\(0.1010_2=1/2+1/8=0.625\)</span>, the very number we began with. Furthermore, the entire interval <span class="math notranslate nohighlight">\([0.625,0.6875)\)</span> lies within <span class="math notranslate nohighlight">\([0.6,0.708)\)</span>. We can therefore stop after four digits. Let’s visualize the two ways in which we’ve subdivided the unit interval. At each step, we’ve expanded the selected interval to occupy the entire width of the next row.</p>
+<p><img alt="Successive subdivisions for the letters in “see”. The binary code 1010 selects an interval entirely inside the interval for the word." src="_images/arithmetic-coding-see.png" /></p>
+<p>This procedure of representing a sequence by successively narrowing an interval is known as <em>arithmetic coding</em> [3]. We’ve represented <em>see</em> using just four bits. A fixed-length code for our three letters would have required two bits per letter, or six bits for the same word. What does the size of the final interval have to do with the information content of our word? Notice that its length is</p>
+<div class="math notranslate nohighlight">
+\[0.708-0.6=0.108=0.3\times0.6\times0.6=Q(\text{see}).\]</div>
+<p>At each step, we multiplied the length of the current interval by the probability of the next letter. If we now allow these probabilities to depend on the preceding letters, the length of the interval assigned to a sequence <span class="math notranslate nohighlight">\(\mathbf{x}\)</span> is</p>
+<div class="math notranslate nohighlight">
+\[w(\mathbf{x})=\prod_{i=1}^{N}Q(x_i\mid x_1,\ldots,x_{i-1})=Q(\mathbf{x}).\]</div>
+<p>Each binary digit halves the length of an interval. Consequently, the number of halvings we’d need to obtain an interval of length <span class="math notranslate nohighlight">\(w(\mathbf{x})\)</span> is <span class="math notranslate nohighlight">\(-\log_2 Q(\mathbf{x})\)</span>, precisely the ideal codeword length we calculated in the previous post. In practice, we need a whole number of digits and our binary interval must fit inside the one assigned to the sequence. We can now answer our question about the <em>e</em> in <em>the</em>. Our trigram model assigned it a probability of approximately <span class="math notranslate nohighlight">\(0.575\)</span>. Including the <em>e</em> leaves us with <span class="math notranslate nohighlight">\(57.5\%\)</span> of the preceding interval. This costs us <span class="math notranslate nohighlight">\(-\log_2(0.575)\approx0.8\)</span> bits in the ideal code length of the sequence. We never have to write a fraction of a bit.</p>
+</section>
+<section id="implementing-an-arithmetic-coder">
+<h3>Implementing an Arithmetic Coder<a class="headerlink" href="#implementing-an-arithmetic-coder" title="Link to this heading">¶</a></h3>
+<p>If you’re curious to find out how well we managed to compress our three books, you can skip ahead to <a href="#compression-results">How Many Bits Do We Actually Require?</a> If you’re running the notebook yourself, you’ll still need to execute the intervening code cells. For those of us interested in implementing the arithmetic coder, there’s a small difficulty. At three bits per byte, the interval corresponding to just 100 bytes of text would have a width of approximately <span class="math notranslate nohighlight">\(2^{-300}\)</span>. How accurately would we need to represent its endpoints by the time we reached the end of a book?</p>
+<p>Let’s return to the very first letter of <em>see</em>. As soon as we encountered the <em>s</em>, we knew that our number would lie between <span class="math notranslate nohighlight">\(0.6\)</span> and <span class="math notranslate nohighlight">\(0.9\)</span>. Regardless of which letters followed, the first binary digit had to be a <span class="math notranslate nohighlight">\(1\)</span>. We could have written this bit down immediately! Having written the <span class="math notranslate nohighlight">\(1\)</span>, we can subtract <span class="math notranslate nohighlight">\(0.5\)</span> from both endpoints and multiply them by two. Our interval <span class="math notranslate nohighlight">\([0.6,0.9)\)</span> now becomes <span class="math notranslate nohighlight">\([0.2,0.8)\)</span>. We’ve effectively removed the first binary digit, leaving ourselves free to calculate the remaining digits. We’ll use this observation to implement our arithmetic coder using integers. Let’s represent the unit interval by <span class="math notranslate nohighlight">\([0,2^{32})\)</span> and specify the probabilities of our three letters using the cumulative counts <span class="math notranslate nohighlight">\((0,6,9,10)\)</span>. The letter <em>s</em>, for example, occupies the portion between <span class="math notranslate nohighlight">\(6/10\)</span> and <span class="math notranslate nohighlight">\(9/10\)</span> of the current interval.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Location of the interval</p></th>
+<th class="head"><p>What can we write?</p></th>
+<th class="head text-right"><p>What do we subtract before doubling?</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Lower half</p></td>
+<td><p><span class="math notranslate nohighlight">\(0\)</span></p></td>
+<td class="text-right"><p><span class="math notranslate nohighlight">\(0\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Upper half</p></td>
+<td><p><span class="math notranslate nohighlight">\(1\)</span></p></td>
+<td class="text-right"><p><span class="math notranslate nohighlight">\(1/2\)</span> of the full range</p></td>
+</tr>
+<tr class="row-even"><td><p>Middle half, straddling the midpoint</p></td>
+<td><p>Defer one bit</p></td>
+<td class="text-right"><p><span class="math notranslate nohighlight">\(1/4\)</span> of the full range</p></td>
+</tr>
+</tbody>
+</table>
+<p>Why do we need the third case? An interval such as <span class="math notranslate nohighlight">\([0.49,0.51)\)</span> could keep shrinking around <span class="math notranslate nohighlight">\(0.5\)</span> without ever falling entirely within either half. However, every number in the middle half has a binary expansion beginning with either <span class="math notranslate nohighlight">\(01\)</span> or <span class="math notranslate nohighlight">\(10\)</span>. Although we don’t yet know the first digit, we know that the second will be its opposite. Subtracting <span class="math notranslate nohighlight">\(0.25\)</span> and doubling maps the middle half back onto <span class="math notranslate nohighlight">\([0,1)\)</span>. We keep track of how many times we’ve done this. If we’ve done it twice in succession, for instance, the first three digits must be either <span class="math notranslate nohighlight">\(011\)</span> or <span class="math notranslate nohighlight">\(100\)</span>. Once we know the first digit, we can write all three.</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bisect</span><span class="w"> </span><span class="kn">import</span> <span class="n">bisect_right</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">narrow</span><span class="p">(</span><span class="n">low</span><span class="p">,</span> <span class="n">high</span><span class="p">,</span> <span class="n">boundaries</span><span class="p">,</span> <span class="n">symbol</span><span class="p">):</span>
+    <span class="n">width</span> <span class="o">=</span> <span class="n">high</span> <span class="o">-</span> <span class="n">low</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="n">boundaries</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+    <span class="n">left</span> <span class="o">=</span> <span class="n">low</span> <span class="o">+</span> <span class="n">width</span> <span class="o">*</span> <span class="n">boundaries</span><span class="p">[</span><span class="n">symbol</span><span class="p">]</span> <span class="o">//</span> <span class="n">total</span>
+    <span class="n">right</span> <span class="o">=</span> <span class="n">low</span> <span class="o">+</span> <span class="n">width</span> <span class="o">*</span> <span class="n">boundaries</span><span class="p">[</span><span class="n">symbol</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">//</span> <span class="n">total</span>
+    <span class="k">return</span> <span class="n">left</span><span class="p">,</span> <span class="n">right</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">scaling_offset</span><span class="p">(</span><span class="n">low</span><span class="p">,</span> <span class="n">high</span><span class="p">,</span> <span class="n">quarter</span><span class="p">):</span>
+    <span class="n">half</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">quarter</span>
+    <span class="k">if</span> <span class="n">high</span> <span class="o">&lt;=</span> <span class="n">half</span><span class="p">:</span>
+        <span class="k">return</span> <span class="mi">0</span>
+    <span class="k">if</span> <span class="n">low</span> <span class="o">&gt;=</span> <span class="n">half</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">half</span>
+    <span class="k">if</span> <span class="n">low</span> <span class="o">&gt;=</span> <span class="n">quarter</span> <span class="ow">and</span> <span class="n">high</span> <span class="o">&lt;=</span> <span class="mi">3</span> <span class="o">*</span> <span class="n">quarter</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">quarter</span>
+    <span class="k">return</span> <span class="kc">None</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>Let’s see how these operations work for <em>see</em>, using fractions of the full range for ease of calculation.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Letter</p></th>
+<th class="head"><p>Interval after subdivision</p></th>
+<th class="head"><p>Bits written at this step</p></th>
+<th class="head"><p>Interval after rescaling</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><em>s</em></p></td>
+<td><p><span class="math notranslate nohighlight">\([0.6,0.9)\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(1\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\([0.2,0.8)\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p><em>e</em></p></td>
+<td><p><span class="math notranslate nohighlight">\([0.2,0.56)\)</span></p></td>
+<td><p>None</p></td>
+<td><p><span class="math notranslate nohighlight">\([0.2,0.56)\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p><em>e</em></p></td>
+<td><p><span class="math notranslate nohighlight">\([0.2,0.416)\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(0\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\([0.4,0.832)\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p>We’ve written <span class="math notranslate nohighlight">\(10\)</span> so far. The last interval contains the entire quarter <span class="math notranslate nohighlight">\([0.5,0.75)\)</span>, which we can specify with the two digits <span class="math notranslate nohighlight">\(10\)</span>. Putting the two pairs of digits together, we obtain <span class="math notranslate nohighlight">\(1010\)</span>, exactly as before. Our encoder will take a sequence of symbols and a function <code class="docutils literal notranslate"><span class="pre">predict</span></code> that supplies the cumulative counts for the next symbol given the preceding ones. Once we’ve encoded the last symbol and finished rescaling, our interval contains at least one of the two middle quarters. We’ll choose one of them to finish the code.</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">encode</span><span class="p">(</span><span class="n">symbols</span><span class="p">,</span> <span class="n">predict</span><span class="p">,</span> <span class="n">state_bits</span><span class="o">=</span><span class="mi">32</span><span class="p">):</span>
+    <span class="n">low</span><span class="p">,</span> <span class="n">high</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="o">**</span><span class="n">state_bits</span>
+    <span class="n">quarter</span> <span class="o">=</span> <span class="n">high</span> <span class="o">//</span> <span class="mi">4</span>
+    <span class="n">pending</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">output</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">symbol</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">symbols</span><span class="p">):</span>
+        <span class="n">boundaries</span> <span class="o">=</span> <span class="n">predict</span><span class="p">(</span><span class="n">symbols</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span>
+        <span class="n">low</span><span class="p">,</span> <span class="n">high</span> <span class="o">=</span> <span class="n">narrow</span><span class="p">(</span><span class="n">low</span><span class="p">,</span> <span class="n">high</span><span class="p">,</span> <span class="n">boundaries</span><span class="p">,</span> <span class="n">symbol</span><span class="p">)</span>
+
+        <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+            <span class="n">offset</span> <span class="o">=</span> <span class="n">scaling_offset</span><span class="p">(</span><span class="n">low</span><span class="p">,</span> <span class="n">high</span><span class="p">,</span> <span class="n">quarter</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">offset</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">break</span>
+
+            <span class="k">if</span> <span class="n">offset</span> <span class="o">==</span> <span class="n">quarter</span><span class="p">:</span>
+                <span class="n">pending</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">bit</span> <span class="o">=</span> <span class="s2">"0"</span> <span class="k">if</span> <span class="n">offset</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">else</span> <span class="s2">"1"</span>
+                <span class="n">opposite</span> <span class="o">=</span> <span class="s2">"1"</span> <span class="k">if</span> <span class="n">bit</span> <span class="o">==</span> <span class="s2">"0"</span> <span class="k">else</span> <span class="s2">"0"</span>
+                <span class="n">output</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">bit</span> <span class="o">+</span> <span class="n">opposite</span> <span class="o">*</span> <span class="n">pending</span><span class="p">)</span>
+                <span class="n">pending</span> <span class="o">=</span> <span class="mi">0</span>
+
+            <span class="n">low</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">low</span> <span class="o">-</span> <span class="n">offset</span><span class="p">)</span>
+            <span class="n">high</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">high</span> <span class="o">-</span> <span class="n">offset</span><span class="p">)</span>
+
+    <span class="c1"># Select one of the two middle quarters of the unit interval.</span>
+    <span class="k">if</span> <span class="n">low</span> <span class="o">&lt;</span> <span class="n">quarter</span><span class="p">:</span>
+        <span class="n">output</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"0"</span> <span class="o">+</span> <span class="s2">"1"</span> <span class="o">*</span> <span class="p">(</span><span class="n">pending</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">output</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"1"</span> <span class="o">+</span> <span class="s2">"0"</span> <span class="o">*</span> <span class="p">(</span><span class="n">pending</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span>
+
+    <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">output</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+<section id="decoding-the-sequence">
+<h3>Decoding the Sequence<a class="headerlink" href="#decoding-the-sequence" title="Link to this heading">¶</a></h3>
+<p>Our decoder begins by reading the first 32 bits, appending zeros if necessary. This gives us a point in our interval. We can now determine which symbol’s interval contains this point and repeat exactly the same subdivisions and rescalings as the encoder. Suppose our current integer interval is <span class="math notranslate nohighlight">\([L,H)\)</span> and the cumulative counts sum to <span class="math notranslate nohighlight">\(T\)</span>. The boundary corresponding to a count <span class="math notranslate nohighlight">\(c\)</span> is <span class="math notranslate nohighlight">\(L+\lfloor (H-L)c/T\rfloor\)</span>. To locate our point <span class="math notranslate nohighlight">\(v\)</span>, we need the largest count whose boundary doesn’t exceed <span class="math notranslate nohighlight">\(v\)</span>. Solving this inequality gives us</p>
+<div class="math notranslate nohighlight">
+\[\left\lfloor\frac{(v-L+1)T-1}{H-L}\right\rfloor.\]</div>
+<p>We can look up the corresponding symbol using binary search. Each time we double the interval, we read one more bit.</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">decode</span><span class="p">(</span><span class="n">bits</span><span class="p">,</span> <span class="n">length</span><span class="p">,</span> <span class="n">predict</span><span class="p">,</span> <span class="n">state_bits</span><span class="o">=</span><span class="mi">32</span><span class="p">):</span>
+    <span class="n">low</span><span class="p">,</span> <span class="n">high</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="o">**</span><span class="n">state_bits</span>
+    <span class="n">quarter</span> <span class="o">=</span> <span class="n">high</span> <span class="o">//</span> <span class="mi">4</span>
+    <span class="n">decoded</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">digits</span> <span class="o">=</span> <span class="nb">map</span><span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="n">bits</span><span class="p">)</span>
+    <span class="n">point</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">state_bits</span><span class="p">):</span>
+        <span class="n">point</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">point</span> <span class="o">+</span> <span class="nb">next</span><span class="p">(</span><span class="n">digits</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">length</span><span class="p">):</span>
+        <span class="n">boundaries</span> <span class="o">=</span> <span class="n">predict</span><span class="p">(</span><span class="n">decoded</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span>
+        <span class="n">width</span> <span class="o">=</span> <span class="n">high</span> <span class="o">-</span> <span class="n">low</span>
+        <span class="n">total</span> <span class="o">=</span> <span class="n">boundaries</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+        <span class="n">position</span> <span class="o">=</span> <span class="p">((</span><span class="n">point</span> <span class="o">-</span> <span class="n">low</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">total</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">width</span>
+        <span class="n">symbol</span> <span class="o">=</span> <span class="n">bisect_right</span><span class="p">(</span><span class="n">boundaries</span><span class="p">,</span> <span class="n">position</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+        <span class="n">decoded</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">symbol</span><span class="p">)</span>
+        <span class="n">low</span><span class="p">,</span> <span class="n">high</span> <span class="o">=</span> <span class="n">narrow</span><span class="p">(</span><span class="n">low</span><span class="p">,</span> <span class="n">high</span><span class="p">,</span> <span class="n">boundaries</span><span class="p">,</span> <span class="n">symbol</span><span class="p">)</span>
+
+        <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+            <span class="n">offset</span> <span class="o">=</span> <span class="n">scaling_offset</span><span class="p">(</span><span class="n">low</span><span class="p">,</span> <span class="n">high</span><span class="p">,</span> <span class="n">quarter</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">offset</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">break</span>
+            <span class="n">low</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">low</span> <span class="o">-</span> <span class="n">offset</span><span class="p">)</span>
+            <span class="n">high</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">high</span> <span class="o">-</span> <span class="n">offset</span><span class="p">)</span>
+            <span class="n">point</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">point</span> <span class="o">-</span> <span class="n">offset</span><span class="p">)</span> <span class="o">+</span> <span class="nb">next</span><span class="p">(</span><span class="n">digits</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">decoded</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>Let’s try encoding and decoding our original three-letter word. We’ll number the letters from zero in the order in which they appear in our table. Since successive letters are independent in this example, our model returns the same cumulative counts at every step.</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">alphabet</span> <span class="o">=</span> <span class="s2">"est"</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">simple_model</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">i</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span>
+
+<span class="n">message</span> <span class="o">=</span> <span class="s2">"see"</span>
+<span class="n">symbols</span> <span class="o">=</span> <span class="p">[</span><span class="n">alphabet</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">letter</span><span class="p">)</span> <span class="k">for</span> <span class="n">letter</span> <span class="ow">in</span> <span class="n">message</span><span class="p">]</span>
+<span class="n">bits</span> <span class="o">=</span> <span class="n">encode</span><span class="p">(</span><span class="n">symbols</span><span class="p">,</span> <span class="n">simple_model</span><span class="p">)</span>
+<span class="n">recovered</span> <span class="o">=</span> <span class="n">decode</span><span class="p">(</span><span class="n">bits</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">message</span><span class="p">),</span> <span class="n">simple_model</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="s2">"→"</span><span class="p">,</span> <span class="n">bits</span><span class="p">,</span> <span class="s2">"→"</span><span class="p">,</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">alphabet</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">recovered</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>see → 1010 → see
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+<section id="compressing-our-books">
+<h3>Compressing Our Books<a class="headerlink" href="#compressing-our-books" title="Link to this heading">¶</a></h3>
+<p>We now have an encoder and a decoder. How much do we need to change to compress a novel? Recall that in our trigram model, the probability distribution of the next byte depends on the preceding two bytes. By the time our decoder needs this distribution, it has already reconstructed both of these bytes. We can therefore use the same function to calculate the probabilities during encoding and decoding.</p>
+<p>We’ll assume the encoder and decoder both have access to the frequency tables we constructed from our training books. Let’s convert the probabilities we estimated earlier into integer counts with a fixed total of <span class="math notranslate nohighlight">\(2^{16}=65536\)</span>. We’ll reserve one count for each possible byte so that even the least probable byte can be encoded. We’ll distribute the remaining counts in proportion to our smoothed frequencies, giving any counts left over after rounding down to the bytes with the largest fractional remainders.</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">cache</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">itertools</span><span class="w"> </span><span class="kn">import</span> <span class="n">accumulate</span>
+
+<span class="nd">@cache</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">cumulative_counts</span><span class="p">(</span><span class="n">context</span><span class="p">):</span>
+    <span class="c1"># Twice each smoothed count is an integer.</span>
+    <span class="n">weights</span> <span class="o">=</span> <span class="p">[</span><span class="mi">2</span> <span class="o">*</span> <span class="n">counts</span><span class="p">[</span><span class="n">context</span><span class="p">][</span><span class="n">b</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span> <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">256</span><span class="p">)]</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">weights</span><span class="p">)</span>
+    <span class="n">available</span> <span class="o">=</span> <span class="mi">65536</span> <span class="o">-</span> <span class="mi">256</span>
+    <span class="n">frequencies</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span> <span class="o">+</span> <span class="n">available</span> <span class="o">*</span> <span class="n">w</span> <span class="o">//</span> <span class="n">total</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">weights</span><span class="p">]</span>
+    <span class="n">remainders</span> <span class="o">=</span> <span class="p">[</span><span class="n">available</span> <span class="o">*</span> <span class="n">w</span> <span class="o">%</span> <span class="n">total</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">weights</span><span class="p">]</span>
+
+    <span class="c1"># Give any unassigned counts to the largest remainders.</span>
+    <span class="n">remaining</span> <span class="o">=</span> <span class="mi">65536</span> <span class="o">-</span> <span class="nb">sum</span><span class="p">(</span><span class="n">frequencies</span><span class="p">)</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">256</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="n">remainders</span><span class="o">.</span><span class="fm">__getitem__</span><span class="p">,</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">order</span><span class="p">[:</span><span class="n">remaining</span><span class="p">]:</span>
+        <span class="n">frequencies</span><span class="p">[</span><span class="n">b</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">accumulate</span><span class="p">(</span><span class="n">frequencies</span><span class="p">,</span> <span class="n">initial</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">byte_model</span><span class="p">(</span><span class="n">context_length</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">predict</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">i</span><span class="p">):</span>
+        <span class="n">start</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">i</span> <span class="o">-</span> <span class="n">context_length</span><span class="p">)</span>
+        <span class="n">context</span> <span class="o">=</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">text</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">i</span><span class="p">])</span>
+        <span class="k">while</span> <span class="n">context</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">:</span>
+            <span class="n">context</span> <span class="o">=</span> <span class="n">context</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+        <span class="k">return</span> <span class="n">cumulative_counts</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">predict</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p><a id="compression-results"></a></p>
+</section>
+<section id="how-many-bits-do-we-actually-require">
+<h3>How Many Bits Do We Actually Require?<a class="headerlink" href="#how-many-bits-do-we-actually-require" title="Link to this heading">¶</a></h3>
+<p>Let’s use the same procedure we used to encode <em>see</em> to compress each of our three books. This time, we’ll subdivide the interval using the probabilities supplied by each of our language models. Since the decoder has already recovered all the preceding characters, it can work out precisely the same probabilities as the encoder. We’ll tell the decoder how many characters to recover and check that we get back exactly the sequence we started with. If our encoder writes a total of <span class="math notranslate nohighlight">\(L\)</span> bits for the <span class="math notranslate nohighlight">\(N\)</span> bytes of text in our three books, our coding rate is simply <span class="math notranslate nohighlight">\(L/N\)</span> bits per byte. How close will this be to the ideal coding rate we calculated earlier?</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">uniform_model</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">i</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">uniform_boundaries</span>
+
+<span class="n">uniform_boundaries</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">257</span><span class="p">))</span>
+<span class="n">predictors</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"Uniform"</span><span class="p">:</span> <span class="n">uniform_model</span><span class="p">,</span>
+    <span class="s2">"Unigram"</span><span class="p">:</span> <span class="n">byte_model</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span>
+    <span class="s2">"Bigram"</span><span class="p">:</span> <span class="n">byte_model</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span>
+    <span class="s2">"Trigram"</span><span class="p">:</span> <span class="n">byte_model</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span>
+<span class="p">}</span>
+
+<span class="n">ideal_rates</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"Uniform"</span><span class="p">:</span> <span class="mi">8</span><span class="p">,</span> <span class="o">**</span><span class="n">rates</span><span class="p">}</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'Model'</span><span class="si">:</span><span class="s2">&lt;10</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'Ideal'</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'Actual'</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'Bits'</span><span class="si">:</span><span class="s2">&gt;12</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">predict</span> <span class="ow">in</span> <span class="n">predictors</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">total_bits</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">test_books</span><span class="p">:</span>
+        <span class="n">bits</span> <span class="o">=</span> <span class="n">encode</span><span class="p">(</span><span class="n">book</span><span class="p">,</span> <span class="n">predict</span><span class="p">)</span>
+        <span class="k">assert</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">decode</span><span class="p">(</span><span class="n">bits</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">book</span><span class="p">),</span> <span class="n">predict</span><span class="p">))</span> <span class="o">==</span> <span class="n">book</span>
+        <span class="n">total_bits</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">bits</span><span class="p">)</span>
+
+    <span class="n">actual_rate</span> <span class="o">=</span> <span class="n">total_bits</span> <span class="o">/</span> <span class="n">test_bytes</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">:</span><span class="s2">&lt;10</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">ideal_rates</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="si">:</span><span class="s2">10.5f</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">actual_rate</span><span class="si">:</span><span class="s2">10.5f</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">total_bits</span><span class="si">:</span><span class="s2">12,</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Model           Ideal     Actual         Bits
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Uniform       8.00000    8.00001    7,449,702
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Unigram       4.48591    4.48929    4,180,479
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Bigram        3.60895    3.61258    3,364,074
+</pre></div>
+</div>
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Trigram       3.01352    3.01738    2,809,820
+</pre></div>
+</div>
+</div>
+</div>
+<p>Using just the preceding two bytes to predict the next one, we’ve reduced the number of bits required to represent our three books by approximately <span class="math notranslate nohighlight">\(62\%\)</span>. Notice how close our coding rates are to the ones we predicted. Why is there a slight discrepancy? In implementing our arithmetic coder, we converted the probabilities into integer counts. This introduced a small rounding error. Let’s see what happens if we calculate the ideal coding rate using the probabilities implied by these counts.</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">trigram</span> <span class="o">=</span> <span class="n">predictors</span><span class="p">[</span><span class="s2">"Trigram"</span><span class="p">]</span>
+<span class="n">rounded_bits</span> <span class="o">=</span> <span class="mi">0</span>
+<span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">test_books</span><span class="p">:</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">byte</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">book</span><span class="p">):</span>
+        <span class="n">boundaries</span> <span class="o">=</span> <span class="n">trigram</span><span class="p">(</span><span class="n">book</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span>
+        <span class="n">frequency</span> <span class="o">=</span> <span class="n">boundaries</span><span class="p">[</span><span class="n">byte</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">boundaries</span><span class="p">[</span><span class="n">byte</span><span class="p">]</span>
+        <span class="n">rounded_bits</span> <span class="o">-=</span> <span class="n">log2</span><span class="p">(</span><span class="n">frequency</span> <span class="o">/</span> <span class="n">boundaries</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Ideal rate with integer counts: </span><span class="si">{</span><span class="n">rounded_bits</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">test_bytes</span><span class="si">:</span><span class="s2">.5f</span><span class="si">}</span><span class="s2"> bits per byte"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Ideal rate with integer counts: 3.01738 bits per byte
+</pre></div>
+</div>
+</div>
+</div>
+<p>The two rates now agree to five decimal places! Given the probabilities we supplied it, our arithmetic coder used almost exactly the number of bits we’d predicted.</p>
+<p>How does this compare with the compression we ordinarily obtain using gzip or LZMA? For each of our three books, let’s count the bits produced by each compressor and divide the total by the number of bytes in the original text.</p>
+<div class="cell tag_skip-execution tag_remove-input docutils container">
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>gzip: 2.98 bits per byte
+LZMA: 2.56 bits per byte
+</pre></div>
+</div>
+</div>
+</div>
+<p>Our trigram model required about <span class="math notranslate nohighlight">\(3.02\)</span> bits per byte, compared with <span class="math notranslate nohighlight">\(2.98\)</span> for gzip and <span class="math notranslate nohighlight">\(2.56\)</span> for LZMA. We’ve come surprisingly close to gzip by looking back just two characters!</p>
+<p>Recall that our trigram model uses exactly the same probability distribution every time it encounters the letters <em>th</em>. Whether we’ve just read <em>I read th</em> or <em>I agree with</em>, our model has precisely the same expectations about what comes next. How much better could we do if we made use of the rest of the sentence?</p>
+</section>
+</section>
+<section id="using-a-language-model-to-compress-text">
+<h2>Using a Language Model to Compress Text<a class="headerlink" href="#using-a-language-model-to-compress-text" title="Link to this heading">¶</a></h2>
+<p>Suppose we could use all the words we’ve read so far in a sentence to predict what comes next. Could we use the resulting probabilities to subdivide our interval in exactly the same way as before? Both Valmeekam et al. [4] and Delétang et al. [5] used arithmetic coding with pretrained language models to compress text. Let’s try this out with two models from the Pythia [6] and Qwen3 [7] families. We’ll use <em>Pythia-14M</em> and <em>Qwen3-0.6B-Base</em>, containing approximately 14 million and 600 million parameters respectively. We’ll keep their parameters fixed throughout the experiment.</p>
+<p>There’s an interesting complication here. Pythia was trained on <em>The Pile</em>, a collection of text which includes books from Project Gutenberg [8]. Could our models have already encountered some of our test books? We’ll return to this question later. As before, we’ll assume that the encoder and decoder have access to the same probability model. They’ll also need to agree on how to divide the text into tokens.</p>
+<section id="from-bytes-to-tokens">
+<h3>From Bytes to Tokens<a class="headerlink" href="#from-bytes-to-tokens" title="Link to this heading">¶</a></h3>
+<p>There’s a slight complication. Recall that our trigram model was asked to predict the next byte. What do we ask a language model to predict? Let’s take the first few words of <em>Alice’s Adventures in Wonderland</em> and examine how each model’s tokenizer represents them.</p>
+<blockquote>
+<div><p>Alice was beginning to get very tired</p>
+</div></blockquote>
+<p>We’ll use the two tokenizers and the smaller of the two models in this notebook. To run the examples locally, we’ll need PyTorch and the Transformers library. The examples below use Transformers 4.51.3. The first time we run them, we’ll download both tokenizers and the weights of Pythia-14M.</p>
+<div class="cell tag_skip-execution tag_hide-input docutils container">
+<details class="admonition hide above-input">
+<summary aria-label="Toggle hidden content">
+<p class="collapsed admonition-title">Show code cell source</p>
+<p class="expanded admonition-title">Hide code cell source</p>
+</summary>
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">huggingface_hub</span><span class="w"> </span><span class="kn">import</span> <span class="n">hf_hub_download</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">tokenizers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Tokenizer</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoModelForCausalLM</span>
+
+<span class="c1"># Use the same model and tokenizers as the original experiment.</span>
+<span class="n">pythia_revision</span> <span class="o">=</span> <span class="s2">"cf967c0a9a04383db6f7b1108d86b2962634b4ac"</span>
+<span class="n">qwen_revision</span> <span class="o">=</span> <span class="s2">"da87bfb608c14b7cf20ba1ce41287e8de496c0cd"</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">pythia_file</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">hf_hub_download</span><span class="p">(</span><span class="s2">"EleutherAI/pythia-14m"</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">revision</span><span class="o">=</span><span class="n">pythia_revision</span><span class="p">)</span>
+
+<span class="n">pythia_tokenizer</span> <span class="o">=</span> <span class="n">Tokenizer</span><span class="o">.</span><span class="n">from_file</span><span class="p">(</span><span class="n">pythia_file</span><span class="p">(</span><span class="s2">"tokenizer.json"</span><span class="p">))</span>
+<span class="n">pythia_path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">pythia_file</span><span class="p">(</span><span class="s2">"config.json"</span><span class="p">))</span><span class="o">.</span><span class="n">parent</span>
+<span class="n">pythia_file</span><span class="p">(</span><span class="s2">"generation_config.json"</span><span class="p">)</span>
+<span class="n">pythia_file</span><span class="p">(</span><span class="s2">"model.safetensors"</span><span class="p">)</span>
+<span class="n">qwen_tokenizer</span> <span class="o">=</span> <span class="n">Tokenizer</span><span class="o">.</span><span class="n">from_file</span><span class="p">(</span><span class="n">hf_hub_download</span><span class="p">(</span>
+    <span class="s2">"Qwen/Qwen3-0.6B-Base"</span><span class="p">,</span> <span class="s2">"tokenizer.json"</span><span class="p">,</span> <span class="n">revision</span><span class="o">=</span><span class="n">qwen_revision</span><span class="p">,</span>
+<span class="p">))</span>
+
+<span class="n">pythia</span> <span class="o">=</span> <span class="n">AutoModelForCausalLM</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="n">pythia_path</span><span class="p">,</span> <span class="n">local_files_only</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">use_safetensors</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">torch_dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">,</span> <span class="n">attn_implementation</span><span class="o">=</span><span class="s2">"eager"</span><span class="p">,</span>
+<span class="p">)</span><span class="o">.</span><span class="n">eval</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</details>
+</div>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">alice</span> <span class="o">=</span> <span class="n">test_books</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+<span class="n">start</span> <span class="o">=</span> <span class="n">alice</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="sa">b</span><span class="s2">"Alice was beginning"</span><span class="p">)</span>
+<span class="n">end</span> <span class="o">=</span> <span class="n">alice</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="sa">b</span><span class="s2">" tired"</span><span class="p">,</span> <span class="n">start</span><span class="p">)</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="sa">b</span><span class="s2">" tired"</span><span class="p">)</span>
+<span class="n">passage</span> <span class="o">=</span> <span class="n">alice</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">end</span><span class="p">]</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"ascii"</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">tokenizer</span> <span class="ow">in</span> <span class="p">[(</span><span class="s2">"Pythia"</span><span class="p">,</span> <span class="n">pythia_tokenizer</span><span class="p">),</span> <span class="p">(</span><span class="s2">"Qwen"</span><span class="p">,</span> <span class="n">qwen_tokenizer</span><span class="p">)]:</span>
+    <span class="n">ids</span> <span class="o">=</span> <span class="n">tokenizer</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">passage</span><span class="p">,</span> <span class="n">add_special_tokens</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">ids</span>
+    <span class="n">pieces</span> <span class="o">=</span> <span class="p">[</span><span class="n">tokenizer</span><span class="o">.</span><span class="n">decode</span><span class="p">([</span><span class="n">i</span><span class="p">],</span> <span class="n">skip_special_tokens</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">ids</span><span class="p">]</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">pieces</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">tokenizer</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="n">ids</span><span class="p">,</span> <span class="n">skip_special_tokens</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">==</span> <span class="n">passage</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Pythia ['Al', 'ice', ' was', ' beginning', ' to', ' get', ' very', ' tired']
+Qwen ['Alice', ' was', ' beginning', ' to', ' get', ' very', ' tired']
+</pre></div>
+</div>
+</div>
+</div>
+<p>Notice that Pythia represents <em>Alice</em> using two tokens, <em>Al</em> and <em>ice</em>, whereas Qwen uses just one. Also notice the space at the beginning of <em>␣tired</em> (the ␣ symbol marks a space). Both tokenizers include this space in the same token as the five letters that follow it. Suppose we’ve already encoded <em>Alice was beginning to get very</em>. Our trigram model would now have to predict a space, followed by a <em>t</em>, an <em>i</em> and so on. Pythia can assign a probability to all six bytes in a single step. What probability does it actually assign to <em>␣tired</em>?</p>
+<p>Let’s supply Pythia with the tokens preceding <em>␣tired</em>. For each possible next token, the model returns a number known as a <em>logit</em>. We’ll apply the softmax function to the logits corresponding to the 50,276 tokens we’ve allowed ourselves to use for text. We’ll use token ID 0 to mark the beginning of a sequence, so the first entry in our probability vector corresponds to token ID 1.</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nd">@torch</span><span class="o">.</span><span class="n">inference_mode</span><span class="p">()</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">next_token_probabilities</span><span class="p">(</span><span class="n">prefix</span><span class="p">):</span>
+    <span class="n">inputs</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([[</span><span class="mi">0</span><span class="p">,</span> <span class="o">*</span><span class="n">prefix</span><span class="p">]])</span>  <span class="c1"># 0 marks the beginning of a block.</span>
+    <span class="n">logits</span> <span class="o">=</span> <span class="n">pythia</span><span class="p">(</span><span class="n">inputs</span><span class="p">,</span> <span class="n">use_cache</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">logits</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span><span class="mi">50277</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">logits</span><span class="o">.</span><span class="n">double</span><span class="p">()</span><span class="o">.</span><span class="n">softmax</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+<span class="n">tokens</span> <span class="o">=</span> <span class="n">pythia_tokenizer</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">passage</span><span class="p">,</span> <span class="n">add_special_tokens</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">ids</span>
+<span class="n">probs</span> <span class="o">=</span> <span class="n">next_token_probabilities</span><span class="p">(</span><span class="n">tokens</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+<span class="n">actual</span> <span class="o">=</span> <span class="n">tokens</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+<span class="n">most_likely</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">probs</span><span class="o">.</span><span class="n">argmax</span><span class="p">())</span> <span class="o">+</span> <span class="mi">1</span>
+
+<span class="k">for</span> <span class="n">token</span> <span class="ow">in</span> <span class="p">[</span><span class="n">most_likely</span><span class="p">,</span> <span class="n">actual</span><span class="p">]:</span>
+    <span class="n">piece</span> <span class="o">=</span> <span class="n">pythia_tokenizer</span><span class="o">.</span><span class="n">decode</span><span class="p">([</span><span class="n">token</span><span class="p">],</span> <span class="n">skip_special_tokens</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">q</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">probs</span><span class="p">[</span><span class="n">token</span> <span class="o">-</span> <span class="mi">1</span><span class="p">])</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">piece</span><span class="si">!r:</span><span class="s2">14</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">q</span><span class="si">:</span><span class="s2">8.3%</span><span class="si">}</span><span class="s2">  </span><span class="si">{</span><span class="o">-</span><span class="n">log2</span><span class="p">(</span><span class="n">q</span><span class="p">)</span><span class="si">:</span><span class="s2">6.3f</span><span class="si">}</span><span class="s2"> bits"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>' high'          5.811%   4.105 bits
+' tired'         0.991%   6.657 bits
+</pre></div>
+</div>
+</div>
+</div>
+<p>Pythia’s most probable continuation is <em>␣high</em>. Had we simply picked the most probable token, we’d already have failed to reconstruct the original sentence! Our arithmetic encoder, however, knows that the next token is <em>␣tired</em>. It selects the interval corresponding to this token, which occupies approximately <span class="math notranslate nohighlight">\(0.99\%\)</span> of the available range. How does the cost of doing so compare with the cost of encoding the same six bytes using our trigram model? We can calculate the latter by subtracting the ideal code length of the text up to and including <em>very</em> from that of the text up to and including <em>tired</em>.</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">prefix</span> <span class="o">=</span> <span class="n">passage</span><span class="o">.</span><span class="n">removesuffix</span><span class="p">(</span><span class="s2">" tired"</span><span class="p">)</span>
+<span class="n">trigram_bits</span> <span class="o">=</span> <span class="n">ideal_bits</span><span class="p">(</span><span class="n">passage</span><span class="o">.</span><span class="n">encode</span><span class="p">(),</span> <span class="mi">2</span><span class="p">)</span> <span class="o">-</span> <span class="n">ideal_bits</span><span class="p">(</span><span class="n">prefix</span><span class="o">.</span><span class="n">encode</span><span class="p">(),</span> <span class="mi">2</span><span class="p">)</span>
+<span class="n">pythia_bits</span> <span class="o">=</span> <span class="o">-</span><span class="n">log2</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">probs</span><span class="p">[</span><span class="n">actual</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]))</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Trigram: </span><span class="si">{</span><span class="n">trigram_bits</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> bits"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Pythia:  </span><span class="si">{</span><span class="n">pythia_bits</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> bits"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Trigram: 20.59 bits
+Pythia:  6.66 bits
+</pre></div>
+</div>
+</div>
+</div>
+<p>Even though Pythia’s first guess was incorrect, we’ve reduced the ideal code length of this one word and its preceding space by nearly 14 bits! What mattered was how much probability Pythia assigned to the word Lewis Carroll actually wrote. How much would we expect to save over the course of an entire book?</p>
+</section>
+<section id="comparing-models-with-different-tokenizers">
+<h3>Comparing Models With Different Tokenizers<a class="headerlink" href="#comparing-models-with-different-tokenizers" title="Link to this heading">¶</a></h3>
+<p>Suppose a book occupies <span class="math notranslate nohighlight">\(N\)</span> bytes and its tokenizer represents it using <span class="math notranslate nohighlight">\(T\)</span> tokens. If we require an average of six bits per token, how many bits do we require per byte? The answer depends on how many tokens we used to represent the book in the first place. Denoting the total ideal code length by <span class="math notranslate nohighlight">\(L^*\)</span>, we have</p>
+<div class="math notranslate nohighlight">
+\[
+\underbrace{\frac{L^*}{N}}_{\text{Bits per byte}}
+=
+\underbrace{\frac{L^*}{T}}_{\text{Bits per token}}
+\times
+\underbrace{\frac{T}{N}}_{\text{Tokens per byte}}.
+\]</div>
+<p>We can therefore compare all three models by adding up the ideal code lengths of the symbols each model predicts and dividing by the same number of original bytes.</p>
+<p>Let’s return to our three test books. For this experiment, we divided each book into consecutive blocks of 256 tokens, starting afresh at the beginning of each block. Thus, depending on its position, a token could be predicted using anything from zero to 255 preceding text tokens. We included the last block even if it contained fewer than 256 tokens. Here are the results we obtained in our <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/3d502e10fc9232d7427ffacc16f47732849db628/experiment.md">Pythia experiment</a> and its <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/3d502e10fc9232d7427ffacc16f47732849db628/phase-b.md">Qwen follow-up</a>.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head text-right"><p>Tokens</p></th>
+<th class="head text-right"><p>Bits per token</p></th>
+<th class="head text-right"><p>Bits per byte</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Trigram</p></td>
+<td class="text-right"><p>931,212</p></td>
+<td class="text-right"><p>3.014</p></td>
+<td class="text-right"><p>3.014</p></td>
+</tr>
+<tr class="row-odd"><td><p>Pythia-14M</p></td>
+<td class="text-right"><p>234,818</p></td>
+<td class="text-right"><p>6.238</p></td>
+<td class="text-right"><p>1.573</p></td>
+</tr>
+<tr class="row-even"><td><p>Qwen3-0.6B</p></td>
+<td class="text-right"><p>221,801</p></td>
+<td class="text-right"><p>4.952</p></td>
+<td class="text-right"><p>1.179</p></td>
+</tr>
+</tbody>
+</table>
+<p>Pythia required more than twice as many bits per token as our trigram model. Yet it required only about half as many bits per byte! Each of its tokens represented nearly four bytes on average. Let’s see how the coding rates varied across the three books.</p>
+<p><img alt="Ideal bits per byte for the trigram model, Pythia-14M and Qwen3-0.6B. Qwen has the lowest rate on each of the three books." src="_images/ideal-rates-by-book.png" /></p>
+<p>Across the three books, our ideal coding rate decreased from 3.014 bits per byte with the trigram model to 1.573 with Pythia and 1.179 with Qwen. Recall that LZMA required about 2.56 bits per byte to represent the same three books. So far, we’ve only calculated how many bits we’d expect to use. Can we actually reconstruct the original text using the probabilities supplied by a pretrained language model?</p>
+</section>
+<section id="recovering-the-original-text">
+<h3>Recovering the Original Text<a class="headerlink" href="#recovering-the-original-text" title="Link to this heading">¶</a></h3>
+<p>Let’s begin with Pythia. Suppose our decoder has just recovered the token <em>␣very</em>. Having already reconstructed all the preceding tokens in the block, it can now supply Pythia with precisely the same input as our encoder. Both will obtain the same subdivision of the interval, provided their calculations give identical integer counts. The encoded bits tell the decoder which of these subintervals to select. This is how it recovers <em>␣tired</em> even though the model preferred <em>␣high</em>. What changes do we need to make to our arithmetic coder?</p>
+<p>Recall that we’d set aside one count for each possible byte out of a total of 65,536. Doing the same for Pythia’s 50,276 possible text tokens would leave us with just 15,260 counts to distribute according to their probabilities. Qwen’s 151,655 possible text tokens wouldn’t even fit! We’ll increase the total to <span class="math notranslate nohighlight">\(2^{24}\)</span> and use a 48-bit interval. The procedure for subdividing and rescaling it remains unchanged.</p>
+<div class="cell tag_skip-execution tag_hide-input docutils container">
+<details class="admonition hide above-input">
+<summary aria-label="Toggle hidden content">
+<p class="collapsed admonition-title">Show code cell source</p>
+<p class="expanded admonition-title">Hide code cell source</p>
+</summary>
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">token_boundaries</span><span class="p">(</span><span class="n">probabilities</span><span class="p">):</span>
+    <span class="c1"># Reserve one count for each possible token.</span>
+    <span class="n">shares</span> <span class="o">=</span> <span class="n">probabilities</span> <span class="o">*</span> <span class="p">(</span><span class="mi">2</span><span class="o">**</span><span class="mi">24</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">probabilities</span><span class="p">))</span>
+    <span class="n">floors</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span><span class="n">shares</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+    <span class="n">frequencies</span> <span class="o">=</span> <span class="n">floors</span> <span class="o">+</span> <span class="mi">1</span>
+    <span class="n">remaining</span> <span class="o">=</span> <span class="mi">2</span><span class="o">**</span><span class="mi">24</span> <span class="o">-</span> <span class="nb">int</span><span class="p">(</span><span class="n">frequencies</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="o">-</span><span class="p">(</span><span class="n">shares</span> <span class="o">-</span> <span class="n">floors</span><span class="p">),</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"stable"</span><span class="p">)</span>
+    <span class="n">frequencies</span><span class="p">[</span><span class="n">order</span><span class="p">[:</span><span class="n">remaining</span><span class="p">]]</span> <span class="o">+=</span> <span class="mi">1</span>
+
+    <span class="c1"># Python integers keep the arithmetic coder's intermediate products exact.</span>
+    <span class="k">return</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="o">*</span><span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">frequencies</span><span class="p">)</span><span class="o">.</span><span class="n">tolist</span><span class="p">()]</span>
+</pre></div>
+</div>
+</div>
+</details>
+</div>
+<p>To avoid processing the entire prefix each time we predict a token, we’ll retain the intermediate results that Pythia can reuse. We’ll clear this cache at the beginning of each block. The arithmetic coder numbers its symbols from zero, so we add one to recover the corresponding Pythia token ID.</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">pythia_predictor</span><span class="p">():</span>
+    <span class="n">past</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="nd">@torch</span><span class="o">.</span><span class="n">inference_mode</span><span class="p">()</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">predict</span><span class="p">(</span><span class="n">symbols</span><span class="p">,</span> <span class="n">i</span><span class="p">):</span>
+        <span class="k">nonlocal</span> <span class="n">past</span>
+        <span class="k">if</span> <span class="n">i</span> <span class="o">%</span> <span class="mi">256</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">past</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="n">previous_token</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">previous_token</span> <span class="o">=</span> <span class="n">symbols</span><span class="p">[</span><span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span>
+
+        <span class="n">output</span> <span class="o">=</span> <span class="n">pythia</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([[</span><span class="n">previous_token</span><span class="p">]]),</span>
+                        <span class="n">past_key_values</span><span class="o">=</span><span class="n">past</span><span class="p">,</span> <span class="n">use_cache</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">past</span> <span class="o">=</span> <span class="n">output</span><span class="o">.</span><span class="n">past_key_values</span>
+        <span class="n">logits</span> <span class="o">=</span> <span class="n">output</span><span class="o">.</span><span class="n">logits</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span><span class="mi">50277</span><span class="p">]</span><span class="o">.</span><span class="n">numpy</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+        <span class="n">weights</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">logits</span> <span class="o">-</span> <span class="n">logits</span><span class="o">.</span><span class="n">max</span><span class="p">())</span>
+        <span class="k">return</span> <span class="n">token_boundaries</span><span class="p">(</span><span class="n">weights</span> <span class="o">/</span> <span class="n">weights</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+
+    <span class="k">return</span> <span class="n">predict</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p>Let’s take two 512-byte excerpts from each of our three books. We’ll encode each excerpt using Pythia and ask our decoder to recover the same number of tokens. If we then convert these tokens back into text, will we get back exactly the bytes we started with?</p>
+<div class="cell tag_skip-execution tag_hide-input docutils container">
+<details class="admonition hide above-input">
+<summary aria-label="Toggle hidden content">
+<p class="collapsed admonition-title">Show code cell source</p>
+<p class="expanded admonition-title">Hide code cell source</p>
+</summary>
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">select_excerpts</span><span class="p">(</span><span class="n">size</span><span class="p">):</span>
+    <span class="n">excerpts</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">test_books</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">):</span>
+            <span class="n">offset</span> <span class="o">=</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">book</span><span class="p">)</span> <span class="o">-</span> <span class="n">size</span><span class="p">)</span> <span class="o">*</span> <span class="n">k</span> <span class="o">//</span> <span class="mi">4</span>
+            <span class="n">excerpts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">book</span><span class="p">[</span><span class="n">offset</span><span class="p">:</span><span class="n">offset</span> <span class="o">+</span> <span class="n">size</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">excerpts</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">text_symbols</span><span class="p">(</span><span class="n">text</span><span class="p">):</span>
+    <span class="n">ids</span> <span class="o">=</span> <span class="n">pythia_tokenizer</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">),</span> <span class="n">add_special_tokens</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">ids</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">t</span> <span class="o">&lt;</span> <span class="mi">1</span> <span class="ow">or</span> <span class="n">t</span> <span class="o">&gt;</span> <span class="mi">50276</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">ids</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"The input contains a token outside the text alphabet."</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">t</span> <span class="o">-</span> <span class="mi">1</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">ids</span><span class="p">]</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">original_bytes</span><span class="p">(</span><span class="n">symbols</span><span class="p">):</span>
+    <span class="n">ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">s</span> <span class="o">+</span> <span class="mi">1</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">symbols</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">pythia_tokenizer</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="n">ids</span><span class="p">,</span> <span class="n">skip_special_tokens</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</details>
+</div>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">short_excerpts</span> <span class="o">=</span> <span class="n">select_excerpts</span><span class="p">(</span><span class="mi">512</span><span class="p">)</span>
+<span class="n">total_bits</span> <span class="o">=</span> <span class="mi">0</span>
+<span class="k">for</span> <span class="n">excerpt</span> <span class="ow">in</span> <span class="n">short_excerpts</span><span class="p">:</span>
+    <span class="n">symbols</span> <span class="o">=</span> <span class="n">text_symbols</span><span class="p">(</span><span class="n">excerpt</span><span class="p">)</span>
+    <span class="n">bits</span> <span class="o">=</span> <span class="n">encode</span><span class="p">(</span><span class="n">symbols</span><span class="p">,</span> <span class="n">pythia_predictor</span><span class="p">(),</span> <span class="n">state_bits</span><span class="o">=</span><span class="mi">48</span><span class="p">)</span>
+    <span class="n">recovered</span> <span class="o">=</span> <span class="n">decode</span><span class="p">(</span><span class="n">bits</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">symbols</span><span class="p">),</span> <span class="n">pythia_predictor</span><span class="p">(),</span> <span class="n">state_bits</span><span class="o">=</span><span class="mi">48</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">original_bytes</span><span class="p">(</span><span class="n">recovered</span><span class="p">)</span> <span class="o">==</span> <span class="n">excerpt</span>
+    <span class="n">total_bits</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">bits</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Bits per byte: </span><span class="si">{</span><span class="n">total_bits</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nb">sum</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">len</span><span class="p">,</span><span class="w"> </span><span class="n">short_excerpts</span><span class="p">))</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"All six excerpts recovered exactly."</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Bits per byte: 1.714
+All six excerpts recovered exactly.
+</pre></div>
+</div>
+</div>
+</div>
+<p>In our <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/3d502e10fc9232d7427ffacc16f47732849db628/phase-b.md">experiment with Qwen</a>, we also compressed six longer excerpts of 4,096 bytes each. We were able to recover all 24,576 bytes of the original text exactly. How close did our arithmetic coder come to achieving the ideal coding rate? Using the probabilities Qwen assigned to the tokens in these excerpts, we’d expect to require approximately 29,143.45 bits, or 1.1858 bits per byte. Our arithmetic coder wrote 29,153 bits, or 1.1862 bits per byte. Over all six excerpts, we used fewer than ten bits more than the ideal code length!</p>
+<p>This gives us a convenient way to compare language models. We can calculate how efficiently each model would allow us to represent a piece of text directly from the probabilities it assigns to the tokens. For the remainder of this post, we’ll therefore compare models using their ideal coding rates in bits per byte. Recall that on our three books, Qwen achieved an ideal coding rate of 1.179 bits per byte compared with Pythia’s 1.573. Qwen has approximately 600 million parameters, whereas Pythia has just 14 million. How much of the improvement can we attribute to the size of the model?</p>
+</section>
+</section>
+<section id="does-a-larger-language-model-compress-text-more-efficiently">
+<h2>Does a Larger Language Model Compress Text More Efficiently?<a class="headerlink" href="#does-a-larger-language-model-compress-text-more-efficiently" title="Link to this heading">¶</a></h2>
+<p>In going from Pythia to Qwen, we changed several things at once. We changed the tokenizer, the architecture of the model and the collection of text on which it was trained. Could we repeat our experiment using models of different sizes from the same family? Kaplan et al. [9] found that, given sufficient training data and computation, the cross-entropy of their language models decreased approximately according to a power law as they increased the number of parameters. How much of a reduction in our coding rate would we observe on just three books?</p>
+<p>Let’s begin with <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/eb861da5ef2d512935f23e2fddbbf70d30291c45/experiment.md">six Pythia models</a> ranging in size from 14 million to a billion parameters. We’ll use the same three books as before and divide each book into blocks of 256 tokens. As we increased the size of the model, the ideal coding rate decreased at every step, from 1.573 to 1.111 bits per byte. In fact, we observed this decrease in each of the three books.</p>
+<p>What happens if we try the same thing with Qwen? Let’s compare two of the Qwen3 Base models, one with approximately four billion parameters and the other with eight billion. Having seen what happened with Pythia, which of the two would you expect to compress our books more efficiently? We obtained a coding rate of 1.006 bits per byte with Qwen3-4B and 1.134 bits per byte with Qwen3-8B. On approximately doubling the number of parameters, we’d actually <em>increased</em> the number of bits required to represent our books!</p>
+<section id="how-much-of-the-preceding-text-should-we-include">
+<h3>How Much of the Preceding Text Should We Include?<a class="headerlink" href="#how-much-of-the-preceding-text-should-we-include" title="Link to this heading">¶</a></h3>
+<p>Recall that each time we began a new block of 256 tokens, we discarded everything we’d read so far. Where, for instance, did we happen to end our first block in <em>Alice’s Adventures in Wonderland</em>?</p>
+<div class="cell tag_skip-execution docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">alice_tokens</span> <span class="o">=</span> <span class="n">qwen_tokenizer</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">alice</span><span class="o">.</span><span class="n">decode</span><span class="p">(),</span> <span class="n">add_special_tokens</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">ids</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">qwen_tokenizer</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="n">alice_tokens</span><span class="p">[</span><span class="mi">245</span><span class="p">:</span><span class="mi">256</span><span class="p">]))</span>
+<span class="nb">print</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">qwen_tokenizer</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="n">alice_tokens</span><span class="p">[</span><span class="mi">256</span><span class="p">:</span><span class="mi">260</span><span class="p">]))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span> TOOK A WATCH
+OUT OF ITS WAISTCO
+
+AT-POCKET
+</pre></div>
+</div>
+</div>
+</div>
+<p>We’ve managed to stop partway through the word <em>WAISTCOAT</em>! Suppose I asked you to predict the next two letters after <em>OUT OF ITS WAISTCO</em>. You’d probably have very little difficulty doing so. Yet, in our experiment, we’d asked the model to predict the token <em>AT</em> without having seen a single letter of the word.</p>
+<p>Let’s repeat the experiment with blocks of 32,768 tokens. When we get to <em>AT</em>, the model will now have access to all 256 preceding tokens. What probability does it assign to <em>AT</em> in each case? We can work this out from the ideal code lengths we recorded for the 257th token in our <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/eb861da5ef2d512935f23e2fddbbf70d30291c45/phase-c.md">two runs with Qwen3-8B</a>. Recall that if <span class="math notranslate nohighlight">\(L=-\log_2 q\)</span>, then <span class="math notranslate nohighlight">\(q=2^{-L}\)</span>.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head text-right"><p>Tokens per block</p></th>
+<th class="head text-right"><p>Ideal code length of <em>AT</em></p></th>
+<th class="head text-right"><p>Probability of <em>AT</em></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td class="text-right"><p>256</p></td>
+<td class="text-right"><p>15.308 bits</p></td>
+<td class="text-right"><p>0.0025%</p></td>
+</tr>
+<tr class="row-odd"><td class="text-right"><p>32,768</p></td>
+<td class="text-right"><p>0.055 bits</p></td>
+<td class="text-right"><p>96.2855%</p></td>
+</tr>
+</tbody>
+</table>
+<p>The probability assigned to <em>AT</em> increased from approximately <span class="math notranslate nohighlight">\(0.0025\%\)</span> to over <span class="math notranslate nohighlight">\(96\%\)</span>. We’ve saved more than 15 bits on just two letters! Would we need to know anything about Alice or the Rabbit to complete the word? Presumably the last few letters would have sufficed. This example illustrates one of the difficulties with interpreting an improvement in compression as we increase the block size. Some of the information we regain may be just a few letters away.</p>
+<p>How much do we save over the course of all three books? Let’s compare the two block sizes using three of the Qwen3 Base models. For each model, we kept the text and the tokenizer fixed. We predicted every token exactly once, including those in the last, possibly incomplete, block of each book. All we changed was how often we started afresh.</p>
+<p><img alt="Increasing the block size from 256 to 32,768 tokens lowers the coding rate for all three models. The 8B model overtakes the 4B model." src="_images/qwen-context-length.png" /></p>
+<p>All three models compressed the text more efficiently. However, increasing the block size reduced the coding rate by <span class="math notranslate nohighlight">\(28.5\%\)</span> for the 8B model and by only <span class="math notranslate nohighlight">\(18.1\%\)</span> for the 4B model. The 8B model now compressed our books slightly more efficiently than the 4B model. Did it do so for each of our three books? Let’s look at the ideal coding rates in bits per byte for all five Qwen3 Base models, using blocks of 32,768 tokens throughout. We’ll leave the 32B model out of this comparison since it underwent an additional stage of training.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Qwen3 Base</p></th>
+<th class="head text-right"><p><em>Persuasion</em></p></th>
+<th class="head text-right"><p><em>The Man Who Was Thursday</em></p></th>
+<th class="head text-right"><p><em>Alice’s Adventures in Wonderland</em></p></th>
+<th class="head text-right"><p>All three books</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>0.6B</p></td>
+<td class="text-right"><p>1.033</p></td>
+<td class="text-right"><p>1.033</p></td>
+<td class="text-right"><p>0.878</p></td>
+<td class="text-right"><p>1.009</p></td>
+</tr>
+<tr class="row-odd"><td><p>1.7B</p></td>
+<td class="text-right"><p>0.937</p></td>
+<td class="text-right"><p>0.945</p></td>
+<td class="text-right"><p>0.726</p></td>
+<td class="text-right"><p>0.907</p></td>
+</tr>
+<tr class="row-even"><td><p>4B</p></td>
+<td class="text-right"><p>0.873</p></td>
+<td class="text-right"><p>0.887</p></td>
+<td class="text-right"><p>0.527</p></td>
+<td class="text-right"><p>0.824</p></td>
+</tr>
+<tr class="row-odd"><td><p>8B</p></td>
+<td class="text-right"><p>0.883</p></td>
+<td class="text-right"><p>0.901</p></td>
+<td class="text-right"><p>0.378</p></td>
+<td class="text-right"><p>0.811</p></td>
+</tr>
+<tr class="row-even"><td><p>14B</p></td>
+<td class="text-right"><p>0.767</p></td>
+<td class="text-right"><p>0.815</p></td>
+<td class="text-right"><p>0.040</p></td>
+<td class="text-right"><p>0.671</p></td>
+</tr>
+</tbody>
+</table>
+<p>Interestingly, the 4B model still compressed both <em>Persuasion</em> and <em>The Man Who Was Thursday</em> more efficiently. How much did we save on <em>Alice’s Adventures in Wonderland</em> to make up for this?</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Book</p></th>
+<th class="head text-right"><p>Bits saved by going from 4B to 8B</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><em>Persuasion</em></p></td>
+<td class="text-right"><p>−4,430.6</p></td>
+</tr>
+<tr class="row-odd"><td><p><em>The Man Who Was Thursday</em></p></td>
+<td class="text-right"><p>−4,575.6</p></td>
+</tr>
+<tr class="row-even"><td><p><em>Alice’s Adventures in Wonderland</em></p></td>
+<td class="text-right"><p>+21,621.9</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>All three books</strong></p></td>
+<td class="text-right"><p><strong>+12,615.7</strong></p></td>
+</tr>
+</tbody>
+</table>
+<p>By going from 4B to 8B, we spent about 9,000 additional bits on the first two books and saved over 21,600 bits on the third. <em>Alice’s Adventures in Wonderland</em>, the shortest of our three books, was responsible for the entire improvement!</p>
+</section>
+<section id="what-if-the-model-has-already-read-the-book">
+<h3>What If the Model Has Already Read the Book?<a class="headerlink" href="#what-if-the-model-has-already-read-the-book" title="Link to this heading">¶</a></h3>
+<p>Suppose we used the 14B model to compress just <em>Alice’s Adventures in Wonderland</em>. The book occupies 144,395 bytes. At the rate we obtained for <em>Persuasion</em>, we’d ideally require about 13,800 bytes to represent it. Now take another look at the last row of our table. What coding rate did we actually obtain for <em>Alice’s Adventures in Wonderland</em>?</p>
+<p>Just 0.040 bits per byte! Adding up the ideal code lengths of all the tokens in the book, we obtained approximately 5,796 bits. Suppose you and I both had access to Qwen3-14B. How many bytes would I ideally have to send you for you to recover the entire book?</p>
+<div class="math notranslate nohighlight">
+\[\frac{5{,}796}{8}\approx 725\text{ bytes}.\]</div>
+<p>That’s a compression ratio of approximately 199 to 1!</p>
+<p>How much of the information required to reconstruct the book did we already have before we received a single bit? Suppose, for a moment, that we both owned identical copies of the complete works of Lewis Carroll. How much information would I have to convey to you to reproduce the text of one of his books? It might suffice to tell you which book I had in mind.</p>
+<p>Now suppose that in the course of training, our language model had encountered <em>Alice’s Adventures in Wonderland</em> several times. Would this make it more likely to reproduce entire passages word for word? In their experiments, Carlini et al. [10] found that the more often a passage occurred in the training data, the more likely a model was to reproduce it when given its beginning.</p>
+<p>How much of <em>Alice’s Adventures in Wonderland</em> could a language model reproduce on its own? Ma et al. [11] tried a rather interesting experiment. They gave Llama 3 70B the first 500 tokens of the book and allowed it to continue using its own predictions. The resulting text closely resembled the original book. Could Qwen have done the same? Recall that within each block we’d always given Qwen the preceding tokens from the book itself. The 725 bytes tell us how efficiently we could encode the book given the model. We can’t tell from this figure alone whether Qwen encountered it during training.</p>
+<p>How much of the improvement we observed depends on our choice of this particular book? Going from 0.6B to 14B reduced the ideal code length of the three books by <span class="math notranslate nohighlight">\(33.5\%\)</span>. If we leave out <em>Alice’s Adventures in Wonderland</em> and repeat the calculation using just the other two books, we still obtain a reduction of <span class="math notranslate nohighlight">\(23.9\%\)</span>. Of course, our models could just as easily have encountered <em>Persuasion</em> or <em>The Man Who Was Thursday</em> during training. How well would they compress a novel published after they were trained?</p>
+<p>Let’s <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/eb861da5ef2d512935f23e2fddbbf70d30291c45/phase-d.md">repeat our experiment</a> using the opening chapters of three more recent novels, <em>Priced In</em> by Lorenzo Hagerty, <em>Escape to Normalcy</em> by Victor Fott and <em>Void Jumper</em> by Jack Elias Oscar. Together, these <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/eb861da5ef2d512935f23e2fddbbf70d30291c45/data/fiction_03d/three/README.md">three excerpts</a> occupy 899,697 bytes, about as much text as we had in our original three books. The editions we used appeared in 2026, after the release of the Qwen3 Base models. This makes it less likely that the models encountered these particular texts during training, although we can’t rule out prior exposure to individual passages. Let’s keep the block size fixed at 32,768 tokens and compare the results for the two collections.</p>
+<p><img alt="Ideal coding rates for five Qwen3 Base models on the original books and recent excerpts. The 14B model achieves the lowest rate on both collections." src="_images/qwen-model-size.png" /></p>
+<p>On our original collection of books, the coding rate decreased with each successive increase in model size. On our more recent collection, we once again find that the 4B model compressed the text more efficiently than the 8B model. In fact, it did so on <em>all three</em> excerpts. The 14B model achieved the lowest coding rate on each of the three excerpts. How much did we save by going from the smallest to the largest of our five models?</p>
+<p>The ideal coding rate decreased from 0.9537 bits per byte with the 0.6B model to 0.7255 bits per byte with the 14B model. We’ve therefore reduced the number of bits required to represent the same text by approximately</p>
+<div class="math notranslate nohighlight">
+\[\frac{0.9537-0.7255}{0.9537}\times 100\%\approx 23.9\%.\]</div>
+<p>With the 14B model, we’d ideally require about 81,592 bytes to represent the original 899,697 bytes of text, an elevenfold reduction in size. Interestingly, the <span class="math notranslate nohighlight">\(23.9\%\)</span> we saved by going from 0.6B to 14B is almost exactly what we saved on <em>Persuasion</em> and <em>The Man Who Was Thursday</em>. With just a handful of books, we shouldn’t attach too much significance to the agreement between these two numbers. We did, however, obtain a substantial saving on each of the three recent novels.</p>
+<p>So, does a larger language model compress text more efficiently? The largest of our five models did so on every one of the six texts we examined. However, as we discovered with the 4B and 8B models, increasing the number of parameters doesn’t guarantee an improvement. Both the choice of text and how much of it we’ve allowed the model to read can change our answer.</p>
+</section>
+</section>
+<section id="what-have-our-language-models-learned-about-language">
+<h2>What Have Our Language Models Learned About Language?<a class="headerlink" href="#what-have-our-language-models-learned-about-language" title="Link to this heading">¶</a></h2>
+<p>By replacing Qwen3-0.6B with Qwen3-14B, we saved approximately <span class="math notranslate nohighlight">\(0.9537-0.7255=0.2282\)</span> bits per byte on our three recent excerpts. That’s almost a quarter of the bits we’d have required with the smaller model. <em>Where did we save these bits?</em></p>
+<p>Recall that we saved more than fifteen bits in encoding just the last two letters of the word <em>WAISTCOAT</em>. We didn’t need to know anything about Alice or the White Rabbit to complete the word. We simply needed to see the letters preceding <em>AT</em>. On that occasion, we’d simply allowed the same model to read further back. Could we explain most of the saving we obtained with a <em>larger</em> model by how well it made use of the last few letters or words? Suppose I asked you to predict the last word in the following passage.</p>
+<blockquote>
+<div><p>Maya lost her ring. She searched everywhere.</p>
+<p>Tom saw a glint. He picked up the ______.</p>
+</div></blockquote>
+<p>What would you have guessed if I’d shown you just the second paragraph? Having read the first paragraph, we’d probably assign a considerably higher probability to the word <em>ring</em>. If we were encoding the passage, we’d consequently require fewer bits to represent this word. Would reading the first paragraph save us more bits with the larger model than with the smaller one? How could we find out?</p>
+<section id="what-happens-if-we-shuffle-the-paragraphs">
+<h3>What Happens If We Shuffle the Paragraphs?<a class="headerlink" href="#what-happens-if-we-shuffle-the-paragraphs" title="Link to this heading">¶</a></h3>
+<p>Recall that we could rearrange the outcomes of a sequence of independent tosses of our biased coin in any way we liked without changing the probability of the sequence. Would the same be true if we rearranged the paragraphs of a novel? Suppose, for instance, that we interchanged the two paragraphs in our example.</p>
+<blockquote>
+<div><p>Tom saw a glint. He picked up the ring.</p>
+<p>Maya lost her ring. She searched everywhere.</p>
+</div></blockquote>
+<p>Every word is still spelt correctly. Every sentence is still grammatically correct. We’ve even preserved the order of the sentences within each paragraph. However, by the time we encounter Tom, we’ve yet to learn that Maya has lost a ring. There’s an interesting complication here. We might now find it more difficult to predict the word <em>ring</em> in the first paragraph. But having just read about Tom picking up a ring, we might find it <em>easier</em> to predict what Maya lost!</p>
+<p>Could a language model tell which version of our story we’d shuffled? Laban et al. [12] investigated this question by asking how well transformers could distinguish an original document from one in which they’d rearranged blocks of consecutive sentences. We can ask a slightly different question. How many more bits, if any, would we require to represent the entire passage? And would the increase be any greater for the larger model?</p>
+</section>
+<section id="which-rearrangements-affect-the-compression-rate-the-most">
+<h3>Which Rearrangements Affect the Compression Rate the Most?<a class="headerlink" href="#which-rearrangements-affect-the-compression-rate-the-most" title="Link to this heading">¶</a></h3>
+<p>Let’s go a little further. We could shuffle the sentences within each paragraph, then the words within each sentence and so on, until we’ve rearranged even the individual characters. Estevez-Rams et al. [13] used a similar idea to study the structure of literary texts. They estimated how the entropy rate changed when they rearranged sentences, words or letters. How would these rearrangements affect the number of bits we save by using a larger language model? Each row in the following table starts with the result of the preceding shuffle. The symbol ¶ denotes a paragraph break. In the last row, we’ve shuffled the two line breaks (↵) along with all the other characters.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>What did we shuffle?</p></th>
+<th class="head"><p>Resulting text</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Nothing</p></td>
+<td><p>Maya lost her ring. She searched everywhere. ¶ Tom saw a glint. He picked up the ring.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Paragraphs</p></td>
+<td><p>Tom saw a glint. He picked up the ring. ¶ Maya lost her ring. She searched everywhere.</p></td>
+</tr>
+<tr class="row-even"><td><p>Sentences within each paragraph</p></td>
+<td><p>He picked up the ring. Tom saw a glint. ¶ She searched everywhere. Maya lost her ring.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Words within each sentence</p></td>
+<td><p>ring. the picked He up a Tom glint. saw ¶ everywhere. She searched her lost ring. Maya</p></td>
+</tr>
+<tr class="row-even"><td><p>Words throughout the passage</p></td>
+<td><p>a saw She Tom He picked everywhere. ring. lost ¶ up the searched ring. her Maya glint.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Characters</p></td>
+<td><p>k smha Snnh t hdtg arTeag pco.yHv ↵erl pweth lh . erec neMdeee ig↵s.res.roiea ryaiiuw</p></td>
+</tr>
+</tbody>
+</table>
+<p>Notice that we’ve moved punctuation marks along with the words to which they were attached. Even in the last row, we have exactly the same number of occurrences of each character as we had in the first. Before we try this out, can we predict how well our unigram model would compress each of these six sequences? Suppose the byte <span class="math notranslate nohighlight">\(b\)</span> occurs <span class="math notranslate nohighlight">\(n_b\)</span> times in our text and our model assigns it a probability <span class="math notranslate nohighlight">\(q(b)\)</span>. The total number of bits we’d ideally require to represent the text is</p>
+<div class="math notranslate nohighlight">
+\[L^*=-\sum_{b\,:\,n_b&gt;0} n_b\log_2 q(b).\]</div>
+<p>Rearranging the text leaves each count <span class="math notranslate nohighlight">\(n_b\)</span> unchanged. As far as our unigram model is concerned, the first and last rows of our table are equally easy to compress!</p>
+<p>Before we look at the results, suppose most of the larger model’s advantage came from being better able to follow the events of a story. By the time we’d shuffled both the paragraphs and the sentences within them, what would we expect to have happened to our saving of 0.228 bits per byte? How would our answer change if the larger model were simply better at completing words such as <em>WAISTCOAT</em>?</p>
+<p>Let’s <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/2170d9e0680c63c3daf262c4aa35c74432608abc/experiment-05a.md">try this out</a> with the excerpts from <em>Priced In</em>, <em>Escape to Normalcy</em> and <em>Void Jumper</em>. We shuffled each excerpt separately, repeating the entire procedure three times with different random seeds. For each rearrangement, we averaged the total number of bits required for all three excerpts over the three runs and divided by the original 899,697 bytes. For the unigram model, we estimated the probability of each byte from its frequency in the excerpt itself. As before, we supplied Qwen with blocks of up to 32,768 tokens. Let’s compare the <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/2170d9e0680c63c3daf262c4aa35c74432608abc/results/05a/analysis/rates.csv">ideal coding rates</a> of these models with the rates we <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/2170d9e0680c63c3daf262c4aa35c74432608abc/results/05a/analysis/classical.csv">measured using gzip and XZ</a>.</p>
+<p><img alt="The byte unigram rate stays constant. The coding rates for gzip, XZ and both Qwen models rise most when we shuffle words within sentences and then when we shuffle characters." src="_images/shuffle-coding-rates.png" /></p>
+<p>The unigram model required 4.492 bits per byte throughout. Once we’d shuffled the characters, the unigram model actually gave us a lower coding rate than either of our language models! Let’s take a closer look at Qwen3-14B. Shuffling the paragraphs and then the sentences increased the coding rate from 0.726 to 0.909 bits per byte. On subsequently rearranging the words <em>within each sentence</em>, the coding rate more than doubled, to 1.865 bits per byte.</p>
+<p>Why should this make such a difference? Consider the words <em>He picked up the ring.</em> Having read <em>He picked</em>, we might assign a fairly high probability to <em>up</em>. Once we’ve randomly rearranged the five words, why should <em>up</em> be any more likely to follow <em>picked</em> than <em>the</em>? Notice that gzip and XZ also required more bits when we rearranged the words within each sentence. In breaking up familiar phrases such as <em>picked up</em>, we’ve also broken up sequences of bytes that might have occurred elsewhere in the text.</p>
+</section>
+<section id="how-much-of-the-larger-model-s-advantage-remains">
+<h3>How Much of the Larger Model’s Advantage Remains?<a class="headerlink" href="#how-much-of-the-larger-model-s-advantage-remains" title="Link to this heading">¶</a></h3>
+<p>Suppose shuffling the paragraphs increased the coding rate of each of our models by exactly 0.1 bits per byte. Both models would have benefited from reading the paragraphs in their original order. How much of our saving of 0.228 bits per byte would we have lost? None at all! To see whether the larger model benefited <em>more</em>, we need to compare the increases in the two coding rates.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Ideal bits per byte</p></th>
+<th class="head text-right"><p>Original text</p></th>
+<th class="head text-right"><p>After shuffling paragraphs</p></th>
+<th class="head text-right"><p>Increase</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Qwen3-0.6B</p></td>
+<td class="text-right"><p>0.9537</p></td>
+<td class="text-right"><p>1.0569</p></td>
+<td class="text-right"><p>0.1032</p></td>
+</tr>
+<tr class="row-odd"><td><p>Qwen3-14B</p></td>
+<td class="text-right"><p>0.7255</p></td>
+<td class="text-right"><p>0.8651</p></td>
+<td class="text-right"><p>0.1396</p></td>
+</tr>
+</tbody>
+</table>
+<p>Shuffling the paragraphs cost the larger model <span class="math notranslate nohighlight">\(0.1396-0.1032=0.0364\)</span> bits per byte more than it cost the smaller one. Our saving therefore decreased from 0.2282 to 0.1918 bits per byte. We lost approximately <span class="math notranslate nohighlight">\(16\%\)</span> of the larger model’s advantage simply by rearranging the paragraphs.</p>
+<p>If most of our saving depended on following the events of the story, we’d expect to lose a good deal more of it when we shuffled the sentences as well. Let’s see what happened. The height of each bar represents the number of bits we saved per byte by using the 14B model in place of the 0.6B model. The percentage inside the bar tells us how much of our original saving we retained.</p>
+<p><img alt="Qwen3-14B saves 0.228 bits per byte on the original text. The share of that saving retained after each shuffle is 84%, 78%, 62%, 24% and 46%, respectively." src="_images/shuffle-qwen-savings.png" /></p>
+<p>Look at the third bar. Having shuffled both the paragraphs and the sentences within them, we still saved 0.178 of our original 0.228 bits per byte. In other words, <em>we retained approximately <span class="math notranslate nohighlight">\(78\%\)</span> of the larger model’s advantage</em> even after we’d made it rather difficult to follow the story! We obtained a similar result when we <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/2170d9e0680c63c3daf262c4aa35c74432608abc/results/05a/analysis/scaling_contrasts.csv">repeated the comparison with Pythia</a>, using blocks of 2,048 tokens. Going from 14 million to a billion parameters saved us 0.449 bits per byte on the original text and 0.367 on the shuffled text. We retained approximately <span class="math notranslate nohighlight">\(82\%\)</span> of our original saving. How consistent was the effect across the three novels? Recall how much of a difference a single book, <em>Alice’s Adventures in Wonderland</em>, made to our earlier comparison. Let’s calculate how much of Qwen’s advantage we lost on each excerpt.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Excerpt</p></th>
+<th class="head text-right"><p>After shuffling paragraphs</p></th>
+<th class="head text-right"><p>After shuffling paragraphs and sentences</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><em>Priced In</em></p></td>
+<td class="text-right"><p>0.074</p></td>
+<td class="text-right"><p>0.094</p></td>
+</tr>
+<tr class="row-odd"><td><p><em>Escape to Normalcy</em></p></td>
+<td class="text-right"><p>0.014</p></td>
+<td class="text-right"><p>0.030</p></td>
+</tr>
+<tr class="row-even"><td><p><em>Void Jumper</em></p></td>
+<td class="text-right"><p>0.021</p></td>
+<td class="text-right"><p>0.026</p></td>
+</tr>
+</tbody>
+</table>
+<p>The entries are in bits per byte, averaged over the three shuffles. Once again, the effect was considerably more pronounced in one novel, <em>Priced In</em>. However, <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/2170d9e0680c63c3daf262c4aa35c74432608abc/results/05a/analysis/robustness.csv">both rearrangements reduced the larger model’s advantage</a> in all three runs on each of the three excerpts. Let’s compare our two figures. Rearranging the words within each sentence cost the 14B model an additional 0.956 bits per byte. But it also cost the 0.6B model an additional 0.920 bits per byte. Consequently, we lost almost exactly as much of the larger model’s advantage at this step as we did when we shuffled the paragraphs!</p>
+<p>What happens if we take the words out of the sentences in which they originally occurred? Even after shuffling the words in <em>He picked up the ring</em>, the words <em>picked</em> and <em>up</em> are still close to one another. On shuffling the words throughout the excerpt, we can no longer count on finding them close together. At this point, we retained just <span class="math notranslate nohighlight">\(24\%\)</span> of the larger model’s original advantage. Notice that although we’ve destroyed the order of the words, we’ve preserved the order of the letters within each word. Montemurro and Zanette [14] used just this observation to estimate how much information word order conveys in different languages. Koplenig et al. [15] compared this with the information conveyed by the internal structure of words.</p>
+<p>Why does the last bar go up again when we shuffle the characters? As Abdou et al. [16] point out, it matters whether we shuffle text before or after we divide it into tokens. In our case, we shuffled the text first. Recall that our coding rate in bits per byte depends on how many tokens we use to represent the text. On shuffling the characters, the <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/2170d9e0680c63c3daf262c4aa35c74432608abc/results/05a/analysis/diagnostics.csv">number of tokens</a> increased from approximately 212,000 to 437,000 for the same number of bytes. The larger model’s saving per token actually fell slightly, from 0.231 to 0.219 bits. Shuffling the paragraphs, on the other hand, left the token count unchanged in all three excerpts.</p>
+</section>
+<section id="what-can-we-conclude-from-our-experiment">
+<h3>What Can We Conclude From Our Experiment?<a class="headerlink" href="#what-can-we-conclude-from-our-experiment" title="Link to this heading">¶</a></h3>
+<p>Both Qwen models benefited from reading the paragraphs in their original order, and the larger model benefited more. Does this mean that it was better at following the events of the story? And can we attribute the <span class="math notranslate nohighlight">\(78\%\)</span> of our saving that survived both paragraph and sentence shuffling entirely to relationships <em>within</em> sentences? Consider our example once more. Even after shuffling the sentences, the word <em>ring</em> still occurs twice. Whichever occurrence comes first might help us predict the other. And by moving a paragraph, we might bring two occurrences of a word closer together, move them further apart or even put them in different blocks.</p>
+<p>Our experiment tells us that the larger model made better use of paragraph order in these excerpts. It leaves open a rather interesting question. Did knowing that Maya lost her ring help the model predict what Tom picked up, or did it simply help to have encountered the word <em>ring</em> before?</p>
+</section>
+</section>
+<section id="predicting-the-same-passage">
+<h2>Predicting the Same Passage<a class="headerlink" href="#predicting-the-same-passage" title="Link to this heading">¶</a></h2>
+<p>There’s a difficulty with our experiment. In interchanging the two paragraphs of our little story, we’ve changed both what we’ve read so far and what we’re trying to predict. If we’re interested in how well we can predict what Tom picked up, why include the number of bits required to tell us what Maya lost? Let’s try changing what the model has read while keeping the text we ask it to predict fixed. Khandelwal et al. [17] used this approach to study recurrent neural networks. O’Connor and Andreas [18] applied the same idea to transformers. Let’s elaborate on our story a little. Suppose we were to leave the last two paragraphs untouched and rearrange all the preceding paragraphs. How many bits would we require to represent just the last paragraph in each case?</p>
+<p><img alt="Two versions of the story about Maya's silver ring. The first four paragraphs appear in the order 1, 2, 3, 4 on the left and 3, 1, 4, 2 on the right. Both end with the sun coming out and Tom finding the ring. Only the paragraph about Tom is scored." src="_images/fixed-continuation-example.png" /></p>
+<p>Why have we left the paragraph immediately preceding the last one untouched? Recall that our trigram model used just the preceding two bytes to predict the next byte. It would therefore assign exactly the same probability to the last paragraph in both versions of our story. In fact, even a language model capable of making use of the <em>entire</em> preceding paragraph would assign exactly the same probabilities in both cases if that were as far back as it could look. Notice that in both versions of our little story, Qwen has read exactly 41 tokens by the time we get to Tom. We’re asking it to predict exactly the same 13 tokens in each case. All we’ve changed is the order in which it encountered the first four paragraphs.</p>
+<p>Let’s refer to the text we wish to predict as the <em>continuation</em>. Suppose our model assigns a probability <span class="math notranslate nohighlight">\(q_1\)</span> to the continuation given the paragraphs in their original order and a probability <span class="math notranslate nohighlight">\(q_2\)</span> to the same continuation after we’ve shuffled the earlier paragraphs. How many additional bits would we require in the second case?</p>
+<div class="math notranslate nohighlight">
+\[\Delta L = -\log_2 q_2 - (-\log_2 q_1) = \log_2\frac{q_1}{q_2}.\]</div>
+<p>If rearranging the earlier paragraphs halved the probability of the continuation, we’d require one additional bit to represent it.</p>
+<p>Let’s <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/2170d9e0680c63c3daf262c4aa35c74432608abc/experiment-05a-fixed-context.md">measure this difference</a> on the excerpts from our three novels. We divided the excerpts into 26 non-overlapping passages of up to 8,192 tokens each. In our example, we chose the last paragraph as our continuation. In the novels, we used as many whole paragraphs from the end of each passage as we needed to obtain at least 128 tokens. We shuffled the earlier paragraphs three times, always leaving the paragraph immediately preceding the continuation in place. We checked that the number of tokens preceding the continuation was unchanged and that the tokens we were predicting were identical in every case.</p>
+<p>Together, our 26 continuations occupied 17,546 bytes. With the paragraphs in their original order, we’d ideally require 16,729 bits to represent these continuations with Qwen3-0.6B and 12,735 bits with Qwen3-14B. By using the larger model, we’d therefore saved almost 4,000 bits. How many of these bits did we lose when we shuffled the earlier paragraphs?</p>
+<p>Averaged over the three shuffles, we <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/blob/2170d9e0680c63c3daf262c4aa35c74432608abc/results/05a/fixed-context/analysis.json">required an additional 521 bits</a> with the smaller model and 996 bits with the larger one. Our saving had therefore decreased by just <span class="math notranslate nohighlight">\(996-521=475\)</span> bits. Let’s divide the additional number of bits by the number of bytes in the continuations and see how the results varied across the three novels.</p>
+<p><img alt="Shuffling earlier paragraphs increased the cost of the same continuation more for Qwen3-14B than for Qwen3-0.6B in each novel. Across the three excerpts the increases were 0.05679 and 0.02970 bits per byte respectively." src="_images/fixed-continuation-rates.png" /></p>
+<p>Even though we’d left the immediately preceding paragraph untouched, the increase in coding cost was nearly twice as large for the 14B model as it was for the 0.6B model. And yet, having lost only 475 of the 3,994 bits we’d originally saved, <em>we retained approximately <span class="math notranslate nohighlight">\(88\%\)</span> of the larger model’s advantage</em>. We observed a greater increase for the larger model in all three novels and, on averaging over the three shuffles, in 22 of our 26 passages. Once again, the difference was particularly pronounced in <em>Priced In</em>. What could the larger model have learnt from the order in which it encountered the earlier paragraphs?</p>
+<section id="could-repetition-account-for-the-difference">
+<h3>Could Repetition Account for the Difference?<a class="headerlink" href="#could-repetition-account-for-the-difference" title="Link to this heading">¶</a></h3>
+<p>Sun et al. [19] found that giving their models more context helped them predict a small fraction of the tokens, including those they could copy from much earlier in the text. Notice that the phrase <em>the silver ring</em> occurs twice in our story. In the version on the left, we first encounter it in the first paragraph. In the version on the right, we encounter it in the second. Suppose our larger model were particularly good at repeating a phrase it had seen recently. Simply changing the distance between the two occurrences might then change the number of bits required to encode the second occurrence. Could we repeat our experiment while keeping this distance fixed?</p>
+<p>Let’s leave the paragraph containing the first occurrence of <em>the silver ring</em> in its original position and shuffle the paragraphs between it and the one about the sun coming out. In our novels, we looked for sequences of three words in the continuation that had also occurred in the earlier paragraphs. We ignored differences in capitalisation and required at least one of the three words to contain five or more letters. Working backwards from the paragraph we’d already left untouched, we set aside up to three paragraphs containing the most recent occurrences of these phrases. We then shuffled the paragraphs in each of the gaps separately. We checked that each paragraph we’d set aside began at the same byte and token positions as before.</p>
+<p>We could do this for 25 of our 26 passages. Let’s compare the two ways of shuffling the earlier paragraphs using just these 25 passages. Each entry in the following table is the increase in ideal bits per byte of the continuation relative to reading the paragraphs in their original order.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Which earlier paragraphs did we shuffle?</p></th>
+<th class="head text-right"><p>Qwen3-0.6B</p></th>
+<th class="head text-right"><p>Qwen3-14B</p></th>
+<th class="head text-right"><p>Difference</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>All of them</p></td>
+<td class="text-right"><p>0.02980</p></td>
+<td class="text-right"><p>0.05576</p></td>
+<td class="text-right"><p>0.02596</p></td>
+</tr>
+<tr class="row-odd"><td><p>All except those set aside</p></td>
+<td class="text-right"><p>0.01297</p></td>
+<td class="text-right"><p>0.03302</p></td>
+<td class="text-right"><p>0.02005</p></td>
+</tr>
+</tbody>
+</table>
+<p>Keeping these paragraphs in place made the continuations easier to predict for both models. The difference between the two increases fell by approximately <span class="math notranslate nohighlight">\(23\%\)</span>. Could we therefore attribute <span class="math notranslate nohighlight">\(23\%\)</span> of the difference to repetition? Consider what else we’ve done. By keeping the first paragraph of our story in place, we’ve also ensured that Maya takes off her ring before the cat jumps onto the wall. In our novels, the fraction of neighbouring pairs of paragraphs that remained together in their original order increased from <span class="math notranslate nohighlight">\(0.43\%\)</span> to <span class="math notranslate nohighlight">\(1.77\%\)</span>. We’ve preserved some of the order of the story along with the positions of the repeated phrases.</p>
+</section>
+<section id="where-did-we-lose-those-475-bits">
+<h3>Where Did We Lose Those 475 Bits?<a class="headerlink" href="#where-did-we-lose-those-475-bits" title="Link to this heading">¶</a></h3>
+<p>We could have lost a little on nearly every token or a great deal on just a handful of them. As Fang et al. [20] point out, averaging over all the tokens can obscure how much the preceding text helps us predict a few of them. If the larger model lost more because it had greater difficulty reproducing familiar phrases, where would we expect to find the additional bits? Let’s return to the last sentence of our story.</p>
+<blockquote>
+<div><p>He picked up the silver ring.</p>
+</div></blockquote>
+<p>By the time we get to <em>ring</em>, we’ve already read <em>the silver</em>. Qwen represents <em>the silver ring</em> using the three tokens <em>␣the</em>, <em>␣silver</em> and <em>␣ring</em>. All three occurred in precisely this order earlier in the story. What about <em>picked</em>? We haven’t encountered this word anywhere in the earlier paragraphs. We can make a similar comparison using the <a class="reference external" href="https://github.com/novastar53/llm-lossless-compression-experiments/tree/2170d9e0680c63c3daf262c4aa35c74432608abc/results/05a/fixed-context/models">probabilities we recorded for individual tokens</a> in our 26 continuations. For each token, we asked two questions. Had we seen this token before? Had we also seen the sequence of three tokens ending in it? We searched only the paragraphs preceding the one we’d left untouched. To count as a match, the sequence had to occur in the original and in all three rearrangements.</p>
+<p>We left out the first two tokens of each continuation so that we could form a sequence of three tokens in every case. This leaves us with 3,932 of our original 3,984 tokens. For each group, let’s subtract the increase in coding cost for the smaller model from the increase for the larger one. Since we’re now comparing individual predictions, we’ll express the difference in <em>bits per token</em>.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Match in the earlier paragraphs</p></th>
+<th class="head text-right"><p>Tokens</p></th>
+<th class="head text-right"><p>Difference in increases (bits per token)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>The token was absent in at least one version</p></td>
+<td class="text-right"><p>620</p></td>
+<td class="text-right"><p>0.217</p></td>
+</tr>
+<tr class="row-odd"><td><p>The token matched in every version, but the three-token sequence didn’t</p></td>
+<td class="text-right"><p>2,912</p></td>
+<td class="text-right"><p>0.091</p></td>
+</tr>
+<tr class="row-even"><td><p>The entire three-token sequence matched in every version</p></td>
+<td class="text-right"><p>400</p></td>
+<td class="text-right"><p>0.042</p></td>
+</tr>
+</tbody>
+</table>
+<p>Interestingly, the difference was <em>smallest</em> when we were completing an exact repetition of three tokens. We obtained the same ordering even when we left out the first 16 tokens of each continuation. The additional cost of shuffling for the larger model was greatest for tokens we couldn’t consistently find in the earlier paragraphs. It would appear that the larger model’s additional difficulty in predicting the continuation extends beyond reproducing familiar phrases. We should be a little careful in interpreting this result. The tokens in our three groups may differ considerably in how frequently they occur and how difficult they are to predict. Furthermore, encountering a word a second time might help us predict an entirely different word. Suppose, for instance, that we’d ended our story with the following sentence.</p>
+<blockquote>
+<div><p>Tom picked up the ring and returned it to Maya.</p>
+</div></blockquote>
+<p>Having read that Maya had taken off her ring, we might find it easier to predict the word <em>returned</em> after <em>Tom picked up the ring and</em>, even though <em>returned</em> occurs nowhere else in the story. Does this mean that our model has kept track of who owned the ring? We can’t tell from this experiment. Simply knowing what the story is about might help us anticipate some of the words we’re likely to encounter.</p>
+</section>
+</section>
+<section id="conclusion">
+<h2>Conclusion<a class="headerlink" href="#conclusion" title="Link to this heading">¶</a></h2>
+<p>How well do language models compress text? Using just the preceding two bytes to predict the next one, we managed to compress our three books almost as efficiently as gzip. By replacing our trigram model with a pretrained language model, we could improve our compression efficiency considerably while retaining the same arithmetic coding algorithm. On the opening chapters of our three more recent novels, Qwen3-14B achieved an ideal coding rate of approximately 0.726 bits per byte. At this rate, we’d ideally require about 81,600 bytes to represent the original 899,697 bytes of text. We’d save almost a quarter of the bits we’d have required with Qwen3-0.6B.</p>
+<p>Where did we save these bits? Recall that we could rearrange the outcomes of our independent coin tosses in any way we liked without changing the probability of the sequence. In the case of our novels, even rearranging entire paragraphs made the text more difficult to compress. And yet, having shuffled both the paragraphs and the sentences within them, we retained approximately <span class="math notranslate nohighlight">\(78\%\)</span> of the saving we obtained by using the larger model.</p>
+<p>Did it help to know what had happened several paragraphs earlier? We left both the passage we wished to predict and the paragraph immediately preceding it untouched. Simply rearranging the earlier paragraphs cost the larger model nearly twice as many additional bits as it cost the smaller one. The difference diminished when we kept selected paragraphs containing repeated phrases in place, but it persisted. Could we conclude that the larger model was better at following the events of the story? We still couldn’t tell.</p>
+<p>What about the process of learning itself? Have we established that training a language model is a form of compression? Consider our rather surprising estimate of 725 bytes for <em>Alice’s Adventures in Wonderland</em>. We’d estimated how much additional information you’d need to reconstruct the book exactly, given that you already had access to the language model. How much information about the book was already contained in the parameters of the model? We couldn’t tell from this experiment. In fact, we couldn’t even establish with certainty whether the model had encountered the book during training. Perhaps the most interesting discovery is that we can turn our original question around. Having used language models to investigate compression, we can now use compression to investigate what our language models have learned.</p>
+<p>Let’s return to Maya and her ring one last time. Where would you have looked for the ring just after Maya put it down? Presumably, on the garden wall. Had I asked you the very same question two sentences later, after the cat had knocked the ring off the wall, you’d have looked in the grass. Somewhere in the course of reading these few sentences, we’d constructed and subsequently modified a representation of the world described by our story.</p>
+<p>Does a language model do anything similar? As it reads successive paragraphs of a novel, does it keep track of the characters, the objects they interact with and the events that change their circumstances? If so, how is this information represented within the model? We’ll explore these questions in the next post.</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">¶</a></h2>
+<ol class="arabic simple">
+<li><p>Shannon, C. E. (1951). Prediction and Entropy of Printed English. <em>Bell System Technical Journal</em>, 30(1), 50–64.</p></li>
+<li><p>Krichevsky, R., &amp; Trofimov, V. (1981). The Performance of Universal Encoding. <em>IEEE Transactions on Information Theory</em>, 27(2), 199–207.</p></li>
+<li><p>Witten, I. H., Neal, R. M., &amp; Cleary, J. G. (1987). Arithmetic Coding for Data Compression. <em>Communications of the ACM</em>, 30(6), 520–540.</p></li>
+<li><p>Valmeekam, C. S. K., et al. (2023). LLMZip: Lossless Text Compression using Large Language Models. <em>arXiv preprint</em> 2306.04050.</p></li>
+<li><p>Delétang, G., et al. (2024). Language Modeling Is Compression. <em>International Conference on Learning Representations (ICLR)</em>.</p></li>
+<li><p>Biderman, S., et al. (2023). Pythia: A Suite for Analyzing Large Language Models Across Training and Scaling. <em>International Conference on Machine Learning (ICML)</em>, 2397–2430.</p></li>
+<li><p>Yang, A., et al. (2025). Qwen3 Technical Report. <em>arXiv</em> 2505.09388.</p></li>
+<li><p>Gao, L., et al. (2020). The Pile: An 800GB Dataset of Diverse Text for Language Modeling. <em>arXiv preprint</em> 2101.00027.</p></li>
+<li><p>Kaplan, J., et al. (2020). Scaling Laws for Neural Language Models. <em>arXiv preprint</em> 2001.08361.</p></li>
+<li><p>Carlini, N., et al. (2023). Quantifying Memorization Across Neural Language Models. <em>International Conference on Learning Representations (ICLR)</em>.</p></li>
+<li><p>Ma, I., Domingo, I., Krone-Martins, A., Baldi, P., &amp; Lopes, C. (2025). Memorization: A Close Look at Books. <em>Proceedings of the First Workshop on Large Language Model Memorization</em>, 169–182.</p></li>
+<li><p>Laban, P., Dai, L., Bandarkar, L., &amp; Hearst, M. A. (2021). Can Transformer Models Measure Coherence In Text: Re-Thinking the Shuffle Test. <em>Proceedings of ACL-IJCNLP</em>, 1058–1064.</p></li>
+<li><p>Estevez-Rams, E., Mesa-Rodriguez, A., &amp; Estevez-Moya, D. (2019). Complexity-entropy analysis at different levels of organisation in written language. <em>PLOS ONE</em>, 14(5), e0214863.</p></li>
+<li><p>Montemurro, M. A., &amp; Zanette, D. H. (2011). Universal Entropy of Word Ordering Across Linguistic Families. <em>PLOS ONE</em>, 6(5), e19875.</p></li>
+<li><p>Koplenig, A., Meyer, P., Wolfer, S., &amp; Müller-Spitzer, C. (2017). The statistical trade-off between word order and word structure – Large-scale evidence for the principle of least effort. <em>PLOS ONE</em>, 12(3), e0173614.</p></li>
+<li><p>Abdou, M., Ravishankar, V., Kulmizev, A., &amp; Søgaard, A. (2022). Word Order Does Matter and Shuffled Language Models Know It. <em>Proceedings of ACL</em>, 6907–6919.</p></li>
+<li><p>Khandelwal, U., He, H., Qi, P., &amp; Jurafsky, D. (2018). Sharp Nearby, Fuzzy Far Away: How Neural Language Models Use Context. <em>Proceedings of ACL</em>, 284–294.</p></li>
+<li><p>O’Connor, J., &amp; Andreas, J. (2021). What Context Features Can Transformer Language Models Use?. <em>Proceedings of ACL-IJCNLP</em>, 851–864.</p></li>
+<li><p>Sun, S., Krishna, K., Mattarella-Micke, A., &amp; Iyyer, M. (2021). Do Long-Range Language Models Actually Use Long-Range Context?. <em>Proceedings of EMNLP</em>, 807–822.</p></li>
+<li><p>Fang, L., et al. (2025). What is Wrong with Perplexity for Long-context Language Modeling?. <em>International Conference on Learning Representations (ICLR)</em>.</p></li>
+</ol>
+<script src="https://utteranc.es/client.js"
+        repo="novastar53/novastar53.github.io"
+        issue-term="pathname"
+        theme="github-light"
+        crossorigin="anonymous"
+        async>
+</script></section>
+</section>
+
+    <script type="text/x-thebe-config">
+    {
+        requestKernel: true,
+        binderOptions: {
+            repo: "binder-examples/jupyter-stacks-datascience",
+            ref: "master",
+        },
+        codeMirrorConfig: {
+            theme: "abcdef",
+            mode: "python"
+        },
+        kernelOptions: {
+            name: "python3",
+            path: "./."
+        },
+        predefinedOutput: true
+    }
+    </script>
+    <script>kernelName = 'python3'</script>
+
+          </div>
+          
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper">
+            <p class="logo"><a href="index.html">
+              <img class="logo" src="_static/starburst_narrow.png" alt="Logo of Starburst"/>
+            </a></p>
+<h1 class="logo"><a href="index.html">Starburst</a></h1>
+
+
+
+
+
+
+
+
+<h3>Navigation</h3>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="how-efficiently-can-we-represent-information.html">How Efficiently Can We Represent Information?</a></li>
+<li class="toctree-l1"><a class="reference internal" href="how-do-we-quantify-information.html">How Do We Quantify Information?</a></li>
+<li class="toctree-l1"><a class="reference internal" href="monte-carlo-vs-td-partial-observability.html">Why Monte Carlo Beats TD Learning in Some Partially Observable Environments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="law-of-large-numbers-clt.html">The Law of Large Numbers and the Central Limit Theorem</a></li>
+<li class="toctree-l1"><a class="reference internal" href="how-gradient-variance-shapes-policy-optimization-rewritten.html">How Gradient Variance Shapes Policy Optimization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="curse-of-dimensionality.html">The Curse of Dimensionality: Why It Matters Less Than You Think</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pallas-flash-attn.html">How to Write a Flash Attention Kernel in Pallas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="how-mixture-of-experts-works-part-2.html">How do Mixture of Experts Layers Work? Part 2</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pallas-matmul.html">How to Write a Matrix Multiplication Kernel using Pallas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pallas-softmax.html">How to Write a Softmax Kernel in Pallas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="how-mixture-of-experts-works-part-1.html">How do Mixture of Experts Layers Work? Part 1</a></li>
+<li class="toctree-l1"><a class="reference internal" href="how-batchnorm-works-part-2.html">How Does Batch Normalization Work? Part 2</a></li>
+<li class="toctree-l1"><a class="reference internal" href="how-positional-embeddings-work.html">How do Positional Embeddings Work?</a></li>
+<li class="toctree-l1"><a class="reference internal" href="how-residual-connections-work.html">How Do Residual Connections Work?</a></li>
+<li class="toctree-l1"><a class="reference internal" href="how-dropout-works.html">How and Why Does Dropout Work?</a></li>
+<li class="toctree-l1"><a class="reference internal" href="how-batchnorm-works.html">How Does Batch Normalization Work? Part 1</a></li>
+<li class="toctree-l1"><a class="reference internal" href="nadaraya-watson-kernel-regression.html">Nadaraya-Watson Regression</a></li>
+</ul>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="index.html">Documentation overview</a><ul>
+  </ul></li>
+</ul>
+</div>
+<search id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">Quick search</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+
+
+
+
+
+
+
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+      &#169;Vikram Pawar [novastar53.github.io].
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 7.4.7</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 0.7.16</a>
+      
+      |
+      <a href="_sources/how-well-do-language-models-compress-text.ipynb"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>
