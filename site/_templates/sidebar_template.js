@@ -212,13 +212,93 @@
     }
   }
 
+  /* ---- Right-hand page outline: built from the page's own headings ---- */
+  function initPageOutline() {
+    var body = document.querySelector('div.body');
+    if (!body) return;
+
+    var headings = Array.prototype.filter.call(
+      body.querySelectorAll('h2, h3'),
+      function(h) { return targetId(h); }
+    );
+
+    // Sphinx HTML5 puts the anchor id on the parent <section>, not the heading
+    function targetId(h) {
+      if (h.id) return h.id;
+      var sec = h.closest('section[id]');
+      return sec ? sec.id : null;
+    }
+
+    // only pages with a real outline get a panel
+    if (headings.length < 3) return;
+
+    var nav = document.createElement('nav');
+    nav.className = 'page-outline';
+    nav.setAttribute('aria-label', 'On this page');
+
+    var title = document.createElement('p');
+    title.className = 'page-outline-title';
+    title.textContent = 'On this page';
+    nav.appendChild(title);
+
+    var list = document.createElement('ul');
+    var items = [];
+    Array.prototype.forEach.call(headings, function(h) {
+      var level = h.tagName === 'H2' ? 2 : 3;
+      var label = h.cloneNode(true);
+      Array.prototype.forEach.call(
+        label.querySelectorAll('.headerlink, a'),  // drop Sphinx pilcrow anchors
+        function(a) { a.remove(); }
+      );
+      var text = label.textContent.replace(/\s+/g, ' ').trim();
+      if (!text) return;
+
+      var a = document.createElement('a');
+      a.href = '#' + targetId(h);
+      a.textContent = text;
+
+      var li = document.createElement('li');
+      li.className = 'level-' + level;
+      li.appendChild(a);
+      list.appendChild(li);
+      items.push({ a: a, heading: h });
+    });
+
+    if (items.length < 3) return;
+
+    nav.appendChild(list);
+    document.body.appendChild(nav);
+
+    // scroll-spy: highlight the section currently in view
+    var OFFSET = 120;
+    var spy = function() {
+      var pos = window.scrollY + OFFSET;
+      var current = null;
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].heading.getBoundingClientRect().top + window.scrollY <= pos) {
+          current = items[i];
+        } else {
+          break;
+        }
+      }
+      items.forEach(function(item) {
+        item.a.classList.toggle('active', item === current);
+      });
+    };
+    window.addEventListener('scroll', spy, { passive: true });
+    window.addEventListener('resize', spy, { passive: true });
+    spy();
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', addToggle);
     document.addEventListener('DOMContentLoaded', markCurrentPage);
     document.addEventListener('DOMContentLoaded', addSidebarToggle);
+    document.addEventListener('DOMContentLoaded', initPageOutline);
   } else {
     addToggle();
     markCurrentPage();
     addSidebarToggle();
+    initPageOutline();
   }
 })();

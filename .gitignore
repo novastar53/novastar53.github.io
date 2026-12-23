@@ -2,3 +2,7 @@
 .python-version
 */_build
 site/_static/js/custom.js
+.ipynb_checkpoints/
+.DS_Store
+__pycache__/
+*.code-workspace
